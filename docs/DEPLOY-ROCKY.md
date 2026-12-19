@@ -1,6 +1,6 @@
-# Deploying ZecCheckout on Rocky Linux 9
+# Deploying ZecCheckout on Rocky Linux 10
 
-> **Status:** this procedure follows TZ §21 and the official Docker documentation. The Compose files, TLS overlay, backup and restore scripts were exercised on another Linux host (Arch, Docker Compose v2); **a real Rocky Linux server was not available**, so run the verification checklist at the end and treat any deviation as a bug to report. Confirm the OS major version and CPU architecture (x86_64 assumed) before building images.
+> **Status:** the procedure below was executed on a real **Rocky Linux 10.3** server (Yandex Cloud, 2 vCPU / 8 GB / 10 GB SSD, SELinux enforcing, firewalld): Docker installed from the Docker `rhel` repository, the stack started with `docker compose up -d` from images pulled from Docker Hub (no source code on the server), and the full payment scenario (`scripts/e2e.py --local-send`) passed over plain HTTP. **HTTPS with a certificate on the server (section 6) and the `node` profile on Rocky were not exercised there**; TLS was verified locally. Mainnet was not tested.
 
 ## 1. Sizing
 | Component | Testnet | Mainnet |
@@ -8,11 +8,11 @@
 | App only (public lightwalletd) | 2 vCPU / 2 GB RAM / 10 GB disk | same |
 | + own Zebra + lightwalletd (`--profile node`) | +2 vCPU / +4 GB RAM / +50 GB | +4 vCPU / +8 GB RAM / **300 GB+ NVMe**, growing |
 
-Measure initial sync time and disk growth on your own hardware before final provisioning; the figures above are starting points, not measurements. Using a public lightwalletd avoids the node but makes that operator learn **which blocks you scan** (not your keys or payments).
+The verified deployment above runs the whole application (public lightwalletd) on 2 vCPU / 8 GB (4 GB is enough). Measure initial sync time and disk growth on your own hardware before final provisioning; the figures above are starting points, not measurements. Using a public lightwalletd avoids the node but makes that operator learn **which blocks you scan** (not your keys or payments).
 
 ## 2. Base system
 ```bash
-sudo dnf -y update && sudo reboot
+sudo dnf -y update && sudo reboot            # a kernel update is likely: reboot before installing Docker
 sudo dnf -y install dnf-plugins-core git curl
 ```
 Create a non-root admin user with SSH keys, then harden SSH (`/etc/ssh/sshd_config.d/10-zc.conf`): `PermitRootLogin no`, `PasswordAuthentication no`, optionally `AllowUsers deploy`. `sudo systemctl reload sshd`.
@@ -20,10 +20,10 @@ Create a non-root admin user with SSH keys, then harden SSH (`/etc/ssh/sshd_conf
 ## 3. Docker Engine + Compose plugin
 Follow https://docs.docker.com/engine/install/rockylinux/ (the RHEL-family repository is used below):
 ```bash
-sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo   # works for Rocky 10
 sudo dnf -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin
 sudo systemctl enable --now docker          # starts after reboot
-docker compose version                      # needs >= 2.24 (compose.tls.yaml uses !override)
+docker compose version                      
 sudo usermod -aG docker deploy              # log out/in
 ```
 
@@ -51,44 +51,52 @@ services:
 If something is denied, read `sudo ausearch -m avc -ts recent` and fix the label; do not disable SELinux.
 
 ## 6. DNS and TLS
-1. Create an `A` record `pay.example.com → SERVER_IP`.
-2. Get a certificate (example with certbot standalone, before the stack is up so port 80 is free):
+1. Create an `A` record `pay.example.com → SERVER_IP` (for a quick test, `SERVER-IP-WITH-DASHES.sslip.io` resolves to the server without owning a domain).
+2. Obtain a certificate. Example with the certbot container (no host packages), port 80 must be free, so do it before the first start or after `docker compose stop reverse-proxy`:
    ```bash
-   sudo dnf -y install epel-release && sudo dnf -y install certbot
-   sudo certbot certonly --standalone -d pay.example.com
-   sudo mkdir -p certs && sudo cp /etc/letsencrypt/live/pay.example.com/{fullchain,privkey}.pem certs/ && sudo chmod 640 certs/privkey.pem
+   mkdir -p certs le
+   docker run --rm -p 80:80 -v "$PWD/le:/etc/letsencrypt" certbot/certbot certonly --standalone -d pay.example.com \
+     --agree-tos -m admin@example.com -n          # you accept the Let's Encrypt subscriber agreement with --agree-tos
+   sudo cp le/live/pay.example.com/fullchain.pem le/live/pay.example.com/privkey.pem certs/ && sudo chmod 644 certs/*.pem
    ```
-3. Renewal: a `certbot renew --deploy-hook` that copies the files into `certs/` and runs `docker compose exec reverse-proxy nginx -s reload`; enable `certbot-renew.timer`. Test with `certbot renew --dry-run`.
+3. Set `PUBLIC_URL=https://pay.example.com` and `APP_ENV=production` in `.env`, then `docker compose up -d --force-recreate reverse-proxy`. The proxy image detects `certs/fullchain.pem` + `privkey.pem` at start: it serves HTTPS, adds HSTS and redirects HTTP to HTTPS (log line `reverse-proxy: TLS certificates found`).
+4. Renewal (every ~60 days): run the same certbot command with `renew` instead of `certonly ...`, copy the files again and `docker compose restart reverse-proxy`; put it into a systemd timer or cron job and test with `--dry-run`.
+
+`APP_ENV=production` makes session cookies `Secure`, so it only works over HTTPS; use `development` while testing on plain HTTP.
 
 (Caddy is an acceptable alternative proxy; this repository ships nginx.)
 
-## 7. Application
+## 7. Application — no source code on the server
+Images are built on a workstation and published to a registry; the server needs only two files.
 ```bash
-git clone <repository> zeccheckout && cd zeccheckout
-cp .env.example .env && chmod 600 .env
+# workstation, repository checkout: build, tag and publish (REGISTRY defaults to the Docker Hub namespace in compose.yaml)
+docker compose build
+for n in backend scanner frontend proxy; do
+  docker tag legiotitanicus/zeccheckout-${n}:latest legiotitanicus/zeccheckout-${n}:v1
+  docker push legiotitanicus/zeccheckout-${n}:latest && docker push legiotitanicus/zeccheckout-${n}:v1
+done
+
+# server
+mkdir -p ~/zeccheckout && cd ~/zeccheckout        # then copy compose.yaml and a prepared .env here (scp)
+chmod 600 .env
+docker compose up -d                              # pulls images, creates volumes, starts everything
 ```
-Edit `.env` for production:
+Example production `.env` (see `.env.example` for every option):
 ```
-APP_ENV=production
+APP_ENV=production                 # development while on plain HTTP
 PUBLIC_URL=https://pay.example.com
-ZCASH_NETWORK=mainnet        # only after you have tested on testnet
+TAG=v1                             # pin a released tag instead of latest
+ZCASH_NETWORK=mainnet              # only after you have tested on testnet
 CONFIRMATIONS=10
 LIGHTWALLETD_URL=http://lightwalletd:9067    # with --profile node; otherwise a lightwalletd you trust
-RATE_PROVIDER=coingecko
-FIXED_RATE_KZT_PER_ZEC=0                     # or a safe fallback rate
-TELEGRAM_BOT_TOKEN=...                       # optional
-DEMO_PAY=                                    # must be empty in production
+TELEGRAM_BOT_TOKEN=                # optional
+DEMO_PAY=                          # must stay empty in production
 ```
-Secrets: the `secrets-init` service generates the Ed25519 JWT key and the PostgreSQL password into the `app_secrets` volume on first start (never overwritten). To use Docker Swarm secrets or files managed by your own tooling instead, mount them at `/run/app-secrets/jwt_ed25519.pem` and `/run/app-secrets/postgres_password`.
+Secrets: the `secrets-init` service generates the Ed25519 JWT key and the PostgreSQL password into the `app_secrets` volume on first start (never overwritten). To use your own, mount them at `/run/app-secrets/jwt_ed25519.pem` and `/run/app-secrets/postgres_password`.
 
-Start:
-```bash
-docker compose -f compose.yaml -f compose.tls.yaml --profile node up -d --build
-# without your own node: drop "--profile node"
-```
-Migrations run automatically when `api`/`worker` start (guarded by an advisory lock, safe with both starting at once).
+Own node: `docker compose --profile node up -d`. Migrations run automatically when `api`/`worker` start (advisory lock, safe if both start at once). Containers use `restart: unless-stopped` and Docker is enabled at boot, so the stack returns after a reboot.
 
-Containers have `restart: unless-stopped`; Docker starts at boot, so the stack returns after a reboot.
+Registry note: Docker Hub repositories created by a push are public unless you change them (the free plan allows one private repository). The images contain compiled code but no secrets (`.env` is excluded by `.dockerignore`). For private images run `docker login` on the server.
 
 ## 8. Verify (checklist from TZ §21.7)
 ```bash

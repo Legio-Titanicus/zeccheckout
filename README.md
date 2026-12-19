@@ -12,7 +12,7 @@ A merchant prices goods in **KZT** (or USD/EUR/RUB), the customer pays in **shie
 
 ```bash
 cp .env.example .env            # defaults work for a local testnet demo
-docker compose up -d --build    # frontend, api, worker, wallet-scanner, postgres, reverse-proxy
+docker compose up -d --build    # builds the images locally (or pulls them from Docker Hub without --build)
 open http://localhost           # the only published port
 ```
 
@@ -52,7 +52,7 @@ Profiles: `--profile node` adds your own **Zebra + lightwalletd** (set `LIGHTWAL
 | `worker` | Go | consumes scanner events with a durable cursor, updates invoices, expires them, refreshes rates, delivers webhooks, runs the Telegram bot |
 | `wallet-scanner` | Rust, `zcash_client_backend` + `zcash_client_sqlite`, tonic | holds viewing keys (view-only accounts), syncs, hands out unique addresses, detects payments, reorg-aware event journal |
 | `postgres` | PostgreSQL 17 | all business data, goose migrations |
-| `reverse-proxy` | nginx | routing, rate limits, security headers, optional TLS (`compose.tls.yaml`) |
+| `reverse-proxy` | nginx | routing, rate limits, security headers, optional TLS (certificates in `./certs`) |
 | `zebra`, `lightwalletd` | official images, profile `node` | own full node (optional) |
 
 Networks: `public` (proxy, api, frontend), `app` (internal: api, worker, postgres, scanner gRPC), `zcash` (scanner ↔ lightwalletd ↔ zebra). Volumes: `postgres_data`, `zebra_data`, `lightwalletd_data`, `wallet_scanner_data`, `app_secrets`.
@@ -87,7 +87,7 @@ Set `TELEGRAM_BOT_TOKEN`. In **Settings → Integrations → Telegram** press *L
 
 ## Operations
 * `scripts/backup.sh` — `pg_dump` + SQLite **online backup** of the scanner state + secrets; `scripts/restore-check.sh DIR` restores it into a scratch Postgres and integrity-checks the SQLite files without touching the live stack.
-* Production on Rocky Linux 9 with TLS: [`docs/DEPLOY-ROCKY.md`](docs/DEPLOY-ROCKY.md).
+* Production on Rocky Linux 10 with TLS, images from a registry: [`docs/DEPLOY-ROCKY.md`](docs/DEPLOY-ROCKY.md).
 * Health: `/healthz`, `/readyz` (Postgres + scanner), container healthchecks on every service.
 
 ## Tests
@@ -100,7 +100,7 @@ python3 scripts/e2e.py                                                    # live
 Covered: JWT/refresh rotation and reuse detection, password policy, CSRF/Origin, roles and merchant isolation, pricing and round-up, invoice state machine (partial, over, replay, reorg, late payment), idempotent invoice creation, API keys, webhook signing/retry/SSRF, Telegram link codes, migrations. Verified live on testnet: real shielded payments detected, confirmed and reconciled (`scripts/e2e.py`, browser run through nginx).
 
 ## Honest limitations
-* **Not verified:** deployment on a real Rocky Linux server (the procedure is documented from the TZ and Docker docs, tested here on Arch with the same Compose files), mainnet, and a full Zebra sync (the `node` profile was started and verified to boot and feed lightwalletd, not synced to tip).
+* **Verified on a real Rocky Linux 10.3 server** (Yandex Cloud): install from Docker Hub images with only `compose.yaml` + `.env`, full payment scenario over HTTP. **Not verified:** HTTPS with a certificate on that server (verified locally), mainnet, and a full Zebra sync (the `node` profile was started and verified to boot and feed lightwalletd, not synced to tip).
 * The UFVK is stored by the scanner in `wallet.sqlite` **unencrypted at rest** (the library offers no encryption). It cannot spend funds, but it reveals incoming payment history — use an encrypted disk/volume and restrict host access.
 * Roles beyond `owner` are enforced by the API, but there is no team-invitation UI yet; registration creates the owner. Export, multiple simultaneous wallets per merchant, and webhook delivery logs in the UI are not implemented.
 * Shielded payment amounts to unique addresses are matched exactly; the gateway does not support transparent payments.

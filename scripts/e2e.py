@@ -11,6 +11,8 @@ import http.cookiejar, json, os, re, sys, time, urllib.error, urllib.request, uu
 
 base = "http://localhost"
 args = [a for a in sys.argv[1:]]
+local_send = "--local-send" in args   # pay with scripts/demo.sh (the demo wallet running next to you) instead of the server's DEMO_PAY button
+if local_send: args.remove("--local-send")
 if "--base" in args:
     i = args.index("--base"); base = args[i + 1]; del args[i:i + 2]
 src = args[0] if args else os.path.expanduser("~/zecd-testnet/ufvk.out")
@@ -73,9 +75,15 @@ with op.open(base + f"/api/v1/public/checkout/{token}/qr.png") as r:
 
 step("pay from the demo wallet (real testnet shielded transaction; ~1–2 min)")
 t0 = time.time()
-code, r = call("POST", f"/public/checkout/{token}/demo-pay")
-check(code == 200, f"demo pay: {code} {r}")
-print("    txid", r["txid"])
+if local_send:
+    import subprocess
+    out = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo.sh"), "send", inv["receiving_address"], inv["amount_zec"]], capture_output=True, text=True)
+    check(out.returncode == 0, f"local send: {out.stdout} {out.stderr}")
+    print("   ", out.stdout.strip())
+else:
+    code, r = call("POST", f"/public/checkout/{token}/demo-pay")
+    check(code == 200, f"demo pay: {code} {r}")
+    print("    txid", r["txid"])
 
 last = None
 while time.time() - t0 < 600:
