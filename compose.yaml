@@ -1,0 +1,203 @@
+# ZecCheckout. `docker compose up -d --build` starts the whole application; only the reverse proxy
+# publishes ports. Images come from Docker Hub (REGISTRY/TAG); `docker compose build && docker compose push`
+# publishes them. Profiles:  node = Zebra + lightwalletd (own full node)   demo = zecd payer wallet.
+name: zecpay
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
+  ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: zeccheckout
+  POSTGRES_USER: zeccheckout
+  POSTGRES_PASSWORD_FILE: /run/app-secrets/postgres_password
+  JWT_PRIVATE_KEY_FILE: /run/app-secrets/jwt_ed25519.pem
+  JWT_ISSUER: ${JWT_ISSUER:-zeccheckout}
+  JWT_AUDIENCE: ${JWT_AUDIENCE:-zeccheckout-api}
+  SCANNER_ADDR: wallet-scanner:50051
+  ZCASH_NETWORK: ${ZCASH_NETWORK:-testnet}
+  CONFIRMATIONS: ${CONFIRMATIONS:-1}
+  INVOICE_TTL: ${INVOICE_TTL:-15m}
+  RATE_PROVIDER: ${RATE_PROVIDER:-coingecko}
+  FIXED_RATE_KZT_PER_ZEC: ${FIXED_RATE_KZT_PER_ZEC:-0}
+  COINGECKO_URL: ${COINGECKO_URL:-https://api.coingecko.com/api/v3}
+  DEMO_PAY: ${DEMO_PAY:-}
+  ZECD_RPC_PASSWORD: ${ZECD_RPC_PASSWORD:-change-me}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+
+services:
+  # Creates the JWT signing key and the database password on first start (never overwrites).
+  secrets-init:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: ${REGISTRY:-legiotitanicus}/zeccheckout-backend:${TAG:-latest}
+    user: "0"
+    command: ["/app/api", "gen-secrets", "/secrets"]
+    volumes: [app_secrets:/secrets]
+    restart: "no"
+    networks: [app]
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zeccheckout
+      POSTGRES_USER: zeccheckout
+      POSTGRES_PASSWORD_FILE: /run/app-secrets/postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - app_secrets:/run/app-secrets:ro
+    depends_on:
+      secrets-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zeccheckout -d zeccheckout"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [app]
+
+  wallet-scanner:
+    build: { context: ., dockerfile: scanner/Dockerfile }
+    image: ${REGISTRY:-legiotitanicus}/zeccheckout-scanner:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      LIGHTWALLETD: ${LIGHTWALLETD_URL:-https://testnet.zec.rocks:443}
+      ZECPAY_NETWORK: ${ZCASH_NETWORK:-testnet}
+      CONFIRMATIONS: ${CONFIRMATIONS:-1}
+      SYNC_INTERVAL_SECS: ${SYNC_INTERVAL_SECS:-10}
+    volumes: [wallet_scanner_data:/data]
+    networks: [app, zcash]
+
+  api:
+    image: ${REGISTRY:-legiotitanicus}/zeccheckout-backend:${TAG:-latest}
+    command: ["/app/api", "serve"]
+    restart: unless-stopped
+    environment: *backend-env
+    volumes: [app_secrets:/run/app-secrets:ro]
+    depends_on:
+      postgres: { condition: service_healthy }
+      wallet-scanner: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "/app/api", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [public, app]
+
+  worker:
+    image: ${REGISTRY:-legiotitanicus}/zeccheckout-backend:${TAG:-latest}
+    command: ["/app/worker"]
+    restart: unless-stopped
+    environment: *backend-env
+    volumes: [app_secrets:/run/app-secrets:ro]
+    depends_on:
+      postgres: { condition: service_healthy }
+      wallet-scanner: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "/app/worker", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [public, app]
+
+  frontend:
+    build:
+      context: ./web
+      args: { NEXT_PUBLIC_API_URL: /api/v1 }
+    image: ${REGISTRY:-legiotitanicus}/zeccheckout-frontend:${TAG:-latest}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [public]
+
+  reverse-proxy:
+    build: { context: ./deploy }
+    image: ${REGISTRY:-legiotitanicus}/zeccheckout-proxy:${TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"   # answers only if certificates are present in ./certs
+    volumes:
+      - ${CERT_DIR:-./certs}:/etc/nginx/certs:ro
+    depends_on:
+      api: { condition: service_healthy }
+      frontend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [public]
+
+  # ---- profile "node": your own Zcash full node (initial sync takes hours and tens of GB) ----
+  zebra:
+    profiles: [node]
+    image: zfnd/zebra:8.0.1
+    restart: unless-stopped
+    environment:
+      ZEBRA_NETWORK__NETWORK: ${ZEBRA_NETWORK:-Testnet}
+      ZEBRA_RPC__LISTEN_ADDR: 0.0.0.0:18232
+      # lightwalletd cannot use Zebra's cookie auth; the RPC port exists only on the private zcash network.
+      ZEBRA_RPC__ENABLE_COOKIE_AUTH: "false"
+    volumes: [zebra_data:/home/zebra/.cache/zebra]
+    networks: [zcash]
+
+  lightwalletd:
+    profiles: [node]
+    image: electriccoinco/lightwalletd:v0.7.0
+    restart: unless-stopped
+    # The gRPC port is plaintext because it is only reachable from the private zcash network.
+    command: ["--grpc-bind-addr=0.0.0.0:9067", "--no-tls-very-insecure", "--zcash-conf-path=/etc/lightwalletd/zcash.conf", "--data-dir=/var/lib/lightwalletd", "--log-file=/dev/stdout"]
+    configs:
+      - source: lightwalletd_conf
+        target: /etc/lightwalletd/zcash.conf
+    volumes: [lightwalletd_data:/var/lib/lightwalletd]
+    depends_on: [zebra]
+    networks: [zcash]
+
+  # ---- profile "demo": a testnet payer wallet for the "Pay now" button (DEMO_PAY=1) ----
+  # No published ports: scripts/demo.sh talks to its RPC over the internal network.
+  zecd:
+    profiles: [demo]
+    image: ghcr.io/zecrocks/zecd:0.11.0-rc1  # >= 0.11: testnet is on a newer network upgrade than 0.10 knows
+    restart: unless-stopped
+    command:
+      - --datadir=/var/lib/zecd
+      - --testnet
+      - --server=${LIGHTWALLETD_URL:-https://testnet.zec.rocks:443}
+      - --rpcbind=0.0.0.0
+      - --rpcport=18232
+      - --rpcuser=zecpay
+      - run
+    environment:
+      ZECD_RPC_PASSWORD: ${ZECD_RPC_PASSWORD:-change-me}
+    volumes: [zecd-data:/var/lib/zecd]
+    networks: [public]
+
+configs:
+  lightwalletd_conf:
+    content: |
+      rpcbind=zebra
+      rpcport=18232
+      rpcuser=zebra
+      rpcpassword=zebra
+
+networks:
+  public: {}                  # reverse proxy + the services it routes to (and outbound access for rates)
+  app: { internal: true }     # api, worker, postgres, scanner gRPC: no outside access at all
+  zcash: {}                   # scanner, lightwalletd, zebra
+
+volumes:
+  postgres_data:
+  zebra_data:
+  lightwalletd_data:
+  wallet_scanner_data:
+  app_secrets:
+  zecd-data:
+    name: zecpay_zecd-data    # keeps the existing demo wallet

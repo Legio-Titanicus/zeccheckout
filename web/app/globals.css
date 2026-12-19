@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #f6f9fc;
+  --color-ink: #0a2540;
+  --color-body: #425466;
+  --color-muted: #697386;
+  --color-line: #e3e8ee;
+  --color-accent: #635bff;
+  --color-accent-dark: #4b45d6;
+  --color-accent-soft: #efeeff;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --shadow-card: 0 15px 35px rgba(50, 50, 93, 0.1), 0 5px 15px rgba(0, 0, 0, 0.07);
+  --shadow-sm2: 0 2px 5px rgba(60, 66, 87, 0.08), 0 1px 1px rgba(0, 0, 0, 0.12);
+}
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-bg text-body font-sans text-[15px] leading-relaxed; }
+  h1, h2, h3 { @apply text-ink tracking-tight; }
+  a { @apply text-accent hover:text-accent-dark; }
+}
+
+@layer components {
+  .card { @apply bg-white rounded-xl shadow-card p-7; }
+  .card-flat { @apply bg-white rounded-xl border border-line shadow-sm2 p-5; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm2 transition hover:bg-accent-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink shadow-sm2 transition hover:bg-bg hover:text-ink disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-danger { @apply inline-flex items-center justify-center gap-2 rounded-md border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-60; }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .input { @apply w-full rounded-md border border-[#d5dbe1] bg-white px-3 py-2 text-ink shadow-[0_1px_1px_rgba(0,0,0,.03)] outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-4 focus:ring-accent/15; }
+  .label { @apply mb-1.5 block text-[13px] font-semibold text-ink; }
+  .hint { @apply mt-1 text-xs text-muted; }
+  .alert { @apply rounded-md border px-3.5 py-2.5 text-sm; }
+  .alert-err { @apply border-red-200 bg-red-50 text-red-800; }
+  .alert-ok { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
+  .alert-warn { @apply border-amber-200 bg-amber-50 text-amber-900; }
+  .th { @apply px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted; }
+  .td { @apply px-4 py-3 text-sm; }
+  .pill { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .mono { @apply font-mono text-[13px] break-all; }
+}
+
+.banner { position: absolute; inset: 0 0 auto 0; height: 360px; z-index: 0; overflow: hidden; pointer-events: none;
+  background: linear-gradient(135deg, #a960ee 0%, #ff333d 38%, #ffa03a 62%, #3ecf8e 100%); transform: skewY(-9deg); transform-origin: top left; opacity: .15; }
+.banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, var(--color-bg)); }
+.page { position: relative; min-height: 100vh; isolation: isolate; }
+.page > * { position: relative; z-index: 1; }
+.page > .banner { position: absolute; z-index: 0; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #cfd7df; border-top-color: var(--color-accent); animation: spin .8s linear infinite; display: inline-block; }
+.spinner.light { border-color: rgba(255, 255, 255, .35); border-top-color: #fff; }

@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+secrets
+**/node_modules
+**/.next
+**/target
+web/out
+scripts
+docs
+*.md
+core
+api
+bot
+cmd
+invoice
+scanner/target

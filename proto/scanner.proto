@@ -1,0 +1,115 @@
+// Private gRPC contract between the Go worker/API and the Rust wallet scanner (ТЗ §11.5–11.6).
+// The service must never be published outside the private Docker network.
+syntax = "proto3";
+
+package zecpay.scanner.v1;
+
+option go_package = "github.com/zecpay/zecpay/backend/internal/zcash/scannerpb;scannerpb";
+
+service WalletScanner {
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+  // Registers a view-only wallet account from a UFVK. Idempotent per account_ref.
+  rpc RegisterWallet(RegisterWalletRequest) returns (WalletStatus);
+  rpc GetWalletStatus(WalletRef) returns (WalletStatus);
+  // Returns the address reserved for `reference` (e.g. an invoice id); the same reference
+  // always yields the same address, distinct references yield distinct addresses.
+  rpc CreateReceivingAddress(CreateReceivingAddressRequest) returns (ReceivingAddress);
+  rpc ListDetectedPayments(ListDetectedPaymentsRequest) returns (ListDetectedPaymentsResponse);
+  // Streams events with seq > after_seq, then keeps the stream open for new ones.
+  rpc StreamDetectedPayments(StreamRequest) returns (stream PaymentEvent);
+  rpc GetPaymentDetails(PaymentRef) returns (Payment);
+  rpc GetSyncStatus(SyncStatusRequest) returns (SyncStatus);
+}
+
+message HealthCheckRequest {}
+message HealthCheckResponse {
+  bool ok = 1;
+  string version = 2;
+  string network = 3;
+}
+
+message RegisterWalletRequest {
+  string account_ref = 1;       // caller-chosen stable identifier (wallet_connections.scanner_account_id)
+  string ufvk = 2;              // view-only credential; never logged
+  uint32 birthday_height = 3;   // 0 = a recent default
+}
+
+message WalletRef { string account_ref = 1; }
+
+enum WalletState {
+  WALLET_STATE_UNSPECIFIED = 0;
+  WALLET_STATE_SYNCING = 1;
+  WALLET_STATE_SYNCED = 2;
+  WALLET_STATE_ERROR = 3;
+}
+
+message WalletStatus {
+  string account_ref = 1;
+  WalletState state = 2;
+  uint32 synced_height = 3;
+  uint32 chain_tip = 4;
+  int64 last_sync_unix = 5;
+  string error = 6;
+}
+
+message CreateReceivingAddressRequest {
+  string account_ref = 1;
+  string reference = 2;
+}
+
+message ReceivingAddress {
+  string address = 1;
+  string derivation_reference = 2; // diversifier index, hex
+}
+
+message ListDetectedPaymentsRequest {
+  string account_ref = 1;   // empty = all accounts
+  string address = 2;       // optional filter
+  uint32 limit = 3;         // 0 = 100
+}
+message ListDetectedPaymentsResponse { repeated Payment payments = 1; }
+
+message StreamRequest { uint64 after_seq = 1; }
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  PAYMENT_DETECTED = 1;
+  PAYMENT_UPDATED = 2;
+  PAYMENT_CONFIRMED = 3;
+  PAYMENT_REMOVED = 4;
+  WALLET_SYNC_UPDATED = 5;
+}
+
+message PaymentEvent {
+  uint64 seq = 1;
+  EventType type = 2;
+  Payment payment = 3;        // set for PAYMENT_*
+  WalletStatus wallet = 4;    // set for WALLET_SYNC_UPDATED
+}
+
+message PaymentRef { string payment_id = 1; }
+
+message Payment {
+  string payment_id = 1;       // unique and stable: "<txid>:<pool>:<output_index>"
+  string account_ref = 2;
+  string address = 3;          // receiving address the funds were sent to
+  string derivation_reference = 4;
+  string txid = 5;
+  string pool = 6;             // sapling | orchard | ironwood | transparent
+  uint32 output_index = 7;
+  uint64 zatoshi = 8;
+  uint32 block_height = 9;     // 0 while unmined
+  uint32 confirmations = 10;
+  int64 detected_unix = 11;
+  string memo = 12;            // empty unless present; may contain wallet data, never log it
+  bool removed = 13;           // true after a reorganisation dropped the transaction
+}
+
+message SyncStatusRequest {}
+message SyncStatus {
+  uint32 chain_tip = 1;
+  uint32 scanned_height = 2;
+  int64 last_sync_unix = 3;
+  uint32 accounts = 4;
+  string network = 5;
+}

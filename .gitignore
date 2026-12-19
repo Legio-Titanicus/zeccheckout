@@ -1,0 +1,18 @@
+# secrets and local state
+.env
+.env.*
+!.env.example
+secrets/
+certs/
+backups/
+*.pem
+*.key
+# build output
+scanner/target/
+web/node_modules/
+web/.next/
+web/tsconfig.tsbuildinfo
+*.test
+# editor
+.idea/
+.vscode/
