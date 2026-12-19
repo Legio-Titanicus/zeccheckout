@@ -1,6 +1,6 @@
 # Deploying ZecCheckout on Rocky Linux 10
 
-> **Status:** the procedure below was executed on a real **Rocky Linux 10.3** server (Yandex Cloud, 2 vCPU / 8 GB / 10 GB SSD, SELinux enforcing, firewalld): Docker installed from the Docker `rhel` repository, the stack started with `docker compose up -d` from images pulled from Docker Hub (no source code on the server), and the full payment scenario (`scripts/e2e.py --local-send`) passed over plain HTTP. **HTTPS with a certificate on the server (section 6) and the `node` profile on Rocky were not exercised there**; TLS was verified locally. Mainnet was not tested.
+> **Status:** the procedure below was executed on a real **Rocky Linux 10.3** server (Yandex Cloud, 2 vCPU / 8 GB / 10 GB SSD, SELinux enforcing, firewalld): Docker installed from the Docker `rhel` repository, the stack started with `docker compose up -d` from images pulled from Docker Hub (no source code on the server), and the full payment scenario (`scripts/e2e.py --local-send`) passed over plain HTTP, after which HTTPS was enabled. **HTTPS** (Let's Encrypt via the certbot container, section 6) was also enabled and verified there; the `node` profile on Rocky was not exercised. Mainnet was not tested.
 
 ## 1. Sizing
 | Component | Testnet | Mainnet |
@@ -57,7 +57,7 @@ If something is denied, read `sudo ausearch -m avc -ts recent` and fix the label
    mkdir -p certs le
    docker run --rm -p 80:80 -v "$PWD/le:/etc/letsencrypt" certbot/certbot certonly --standalone -d pay.example.com \
      --agree-tos -m admin@example.com -n          # you accept the Let's Encrypt subscriber agreement with --agree-tos
-   sudo cp le/live/pay.example.com/fullchain.pem le/live/pay.example.com/privkey.pem certs/ && sudo chmod 644 certs/*.pem
+   sudo cp le/live/pay.example.com/fullchain.pem le/live/pay.example.com/privkey.pem certs/ && sudo chmod 644 certs/fullchain.pem && sudo chmod 600 certs/privkey.pem   # the proxy container runs as root and can read it
    ```
 3. Set `PUBLIC_URL=https://pay.example.com` and `APP_ENV=production` in `.env`, then `docker compose up -d --force-recreate reverse-proxy`. The proxy image detects `certs/fullchain.pem` + `privkey.pem` at start: it serves HTTPS, adds HSTS and redirects HTTP to HTTPS (log line `reverse-proxy: TLS certificates found`).
 4. Renewal (every ~60 days): run the same certbot command with `renew` instead of `certonly ...`, copy the files again and `docker compose restart reverse-proxy`; put it into a systemd timer or cron job and test with `--dry-run`.
