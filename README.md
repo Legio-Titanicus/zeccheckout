@@ -99,6 +99,23 @@ python3 scripts/e2e.py                                                    # live
 ```
 Covered: JWT/refresh rotation and reuse detection, password policy, CSRF/Origin, roles and merchant isolation, pricing and round-up, invoice state machine (partial, over, replay, reorg, late payment), idempotent invoice creation, API keys, webhook signing/retry/SSRF, Telegram link codes, migrations. Verified live on testnet: real shielded payments detected, confirmed and reconciled (`scripts/e2e.py`, browser run through nginx).
 
+## Hackathon disclosures (Zcash Build Weekend)
+
+**Network:** Zcash **testnet** (TAZ). Mainnet is a configuration switch but was not tested. No real funds are involved.
+
+**Team:** TODO(team): names/contacts of the team members.   **License:** TODO(team): project license.
+
+**What comes from Zcash and what from this application**
+* Zcash provides: shielded transactions, unified addresses with diversified receivers (one fresh address per invoice), Unified Full Viewing Keys (view-only access), the lightwalletd compact-block protocol, ZIP-321 payment URIs.
+* The application provides: pricing in fiat and rate locking, the invoice and payment state machine (partial/over/late payments, reorg handling), accounts and merchant isolation, dashboard, API keys, webhooks and the Telegram bot.
+* **Private:** amounts, senders and recipients stay on-chain shielded. The gateway sees only incoming payments to addresses derived from the merchant's viewing key, and nothing else. It cannot spend. **Not private:** the merchant's own database knows invoice amounts and payment times; a lightwalletd operator learns which blocks a scanner downloads; the viewing key is stored unencrypted in the scanner volume.
+
+**Pre-event work:** a small prototype of the same idea (single Go service, stateless scan through a Rust sidecar, Telegram bot, minimal web page; *ZecPay*) was built on Dec 18, 2026, before the event started. Everything described above — Postgres-backed multi-merchant backend, the `zcash_client_sqlite` based scanner and its gRPC contract, auth, products, KZT pricing, worker, integrations, the new frontend, Docker/TLS deployment and docs — was written during Build Weekend according to [`TZ.md`](TZ.md). The prototype code was deleted from the repository; its ZIP-321 encoder (`zip321/`) and demo-wallet client (`demopay/`) were kept.
+
+**Reused components and their licenses:** `librustzcash` crates (`zcash_client_backend`, `zcash_client_sqlite`, `zcash_keys`, MIT/Apache-2.0), `tonic`/`prost`, Zebra and lightwalletd (official images, MIT/Apache-2.0 and MIT), `zecd` demo wallet (testnet payer only), CoinGecko public API for rates, PostgreSQL, nginx, Next.js/React/Tailwind, Go libraries (pgx, goose, golang-jwt, x/crypto, shopspring/decimal, go-qrcode). Each keeps its own license.
+
+**AI assistance:** the code, tests and documentation were written with substantial help from Claude (Anthropic) under the direction of the team, who ran, verified and are responsible for the result. The payments shown in demos are real testnet transactions (see `scripts/e2e.py`, `scripts/e2e_edge.py`), not mocks.
+
 ## Honest limitations
 * **Verified on a real Rocky Linux 10.3 server** (Yandex Cloud): install from Docker Hub images with only `compose.yaml` + `.env`, full payment scenario, HTTPS with a Let's Encrypt certificate. **Not verified:** the `node` profile on that server, mainnet, and a full Zebra sync (the `node` profile was started and verified to boot and feed lightwalletd, not synced to tip).
 * The UFVK is stored by the scanner in `wallet.sqlite` **unencrypted at rest** (the library offers no encryption). It cannot spend funds, but it reveals incoming payment history — use an encrypted disk/volume and restrict host access.
