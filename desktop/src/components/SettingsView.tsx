@@ -4,7 +4,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  FolderGit2,
+  Globe,
   KeyRound,
   ShieldCheck,
   Store,
@@ -18,14 +18,13 @@ import type {
   ApiKey,
   AppConfig,
   Merchant,
-  RepoOverview,
   ServiceProbe,
   Wallet,
   Webhook,
 } from "@/lib/types";
-import { Alert, CopyField, NetBadge, StatusPill } from "./ui";
+import { Alert, CheckboxField, CopyField, StatusPill } from "./ui";
 
-type SubTab = "wallet" | "business" | "integrations" | "repo";
+type SubTab = "wallet" | "business" | "integrations" | "connection";
 
 export function SettingsView({
   initialSub,
@@ -43,7 +42,7 @@ export function SettingsView({
   const [sub, setSub] = useState<SubTab>(
     initialSub === "business" ||
       initialSub === "integrations" ||
-      initialSub === "repo"
+      initialSub === "connection"
       ? initialSub
       : "wallet",
   );
@@ -53,32 +52,30 @@ export function SettingsView({
       initialSub === "wallet" ||
       initialSub === "business" ||
       initialSub === "integrations" ||
-      initialSub === "repo"
+      initialSub === "connection"
     ) {
       setSub(initialSub);
     }
   }, [initialSub]);
 
   const tabs: { id: SubTab; label: string; icon: typeof WalletIcon }[] = [
-    { id: "wallet", label: "Wallet (UFVK)", icon: WalletIcon },
+    { id: "wallet", label: "Wallet", icon: WalletIcon },
     { id: "business", label: "Business", icon: Store },
     { id: "integrations", label: "API & Webhooks", icon: KeyRound },
-    { id: "repo", label: "Stack & Repo", icon: FolderGit2 },
+    { id: "connection", label: "Preferences", icon: Globe },
   ];
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-head text-2xl font-bold text-[#1b2231]">
-          Settings
-        </h1>
-        <p className="text-[13.5px] text-[#596476]">
-          Manage your view-only Zcash key, workspace defaults, integrations, and
-          connected ZecCheckout services.
+        <h1 className="page-title">Settings</h1>
+        <p className="mt-0.5 text-[13.5px] text-[#596476]">
+          Manage your viewing key, workspace profile, API keys, and payment
+          preferences.
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-[#e4e2df] pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[#dfddd8] pb-3.5">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -95,14 +92,14 @@ export function SettingsView({
       </div>
 
       {sub === "wallet" && (
-        <WalletSection wallet={wallet} network={config.network} onRefresh={onRefresh} />
+        <WalletSection wallet={wallet} onRefresh={onRefresh} />
       )}
       {sub === "business" && (
         <BusinessSection merchant={merchant} onRefresh={onRefresh} />
       )}
       {sub === "integrations" && <IntegrationsSection />}
-      {sub === "repo" && (
-        <RepoAndConnectionSection config={config} onRefresh={onRefresh} />
+      {sub === "connection" && (
+        <PreferencesSection config={config} onRefresh={onRefresh} />
       )}
     </div>
   );
@@ -110,11 +107,9 @@ export function SettingsView({
 
 function WalletSection({
   wallet,
-  network,
   onRefresh,
 }: {
   wallet: Wallet | null;
-  network: string;
   onRefresh: () => Promise<void>;
 }) {
   const [ufvk, setUfvk] = useState("");
@@ -124,7 +119,6 @@ function WalletSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const prefix = network === "mainnet" ? "uview1" : "uviewtest1";
 
   async function connect(e: React.FormEvent) {
     e.preventDefault();
@@ -138,8 +132,9 @@ function WalletSection({
         birthday_height: birthday ? Number(birthday) : undefined,
       });
       setUfvk("");
+      setBirthday("");
       setConsent(false);
-      setNotice("Unified Full Viewing Key validated and stored by fingerprint.");
+      setNotice("Viewing key saved.");
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -150,6 +145,7 @@ function WalletSection({
 
   async function disconnect() {
     setError("");
+    setNotice("");
     setBusy(true);
     try {
       await desktopApi.disconnectWallet();
@@ -162,13 +158,15 @@ function WalletSection({
   }
 
   return (
-    <div className="grid lg:grid-cols-[1.2fr_0.8fr] gap-5">
-      <section className="panel p-6 space-y-4">
-        <div className="flex items-center justify-between">
+    <div className="grid lg:grid-cols-[1.2fr_0.8fr] gap-5 items-start">
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-head text-base font-bold text-[#1b2231]">
             View-only Zcash wallet
           </h2>
-          <NetBadge network={network} />
+          {wallet && wallet.status !== "disconnected" && (
+            <StatusPill status={wallet.status} />
+          )}
         </div>
 
         <Alert>{error}</Alert>
@@ -176,14 +174,16 @@ function WalletSection({
 
         {wallet && wallet.status !== "disconnected" ? (
           <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-xl border border-[#b7e4cc] bg-[#def5e9]/45 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#b7e4cc] bg-[#def5e9]/45 px-4 py-3.5">
               <div>
                 <div className="text-sm font-semibold text-[#146646]">
                   Viewing key connected
                 </div>
-                <div className="text-xs text-[#146646]/80">
-                  Fingerprint: <code>{wallet.key_fingerprint}</code>
-                </div>
+                {wallet.key_fingerprint && (
+                  <div className="text-xs text-[#146646]/80 mt-0.5">
+                    Fingerprint: <code>{wallet.key_fingerprint}</code>
+                  </div>
+                )}
               </div>
               <StatusPill status={wallet.status} />
             </div>
@@ -202,74 +202,70 @@ function WalletSection({
               Unified Full Viewing Key (UFVK)
               <div className="relative">
                 <input
-                  className="input pr-10 font-mono text-xs"
+                  className="input pr-11 font-mono text-xs"
                   type={showKey ? "text" : "password"}
                   required
                   value={ufvk}
                   onChange={(e) => setUfvk(e.target.value)}
-                  placeholder={`${prefix}…`}
+                  placeholder="Paste your Unified Full Viewing Key…"
                   spellCheck={false}
                   autoComplete="new-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey(!showKey)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#596476]"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#596476] hover:bg-[#f2efe9] hover:text-[#1b2231]"
+                  aria-label={showKey ? "Hide key" : "Show key"}
                 >
-                  {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showKey ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
                 </button>
               </div>
             </label>
             <label className="field-label">
-              Birthday height (optional)
+              Wallet start height (optional)
               <input
                 className="input"
                 type="number"
                 min={0}
                 value={birthday}
                 onChange={(e) => setBirthday(e.target.value)}
-                placeholder="Wallet creation block height"
+                placeholder="Block height when the wallet was created"
               />
-            </label>
-            <label className="flex items-start gap-2.5 text-xs text-[#1b2231]">
-              <input
-                type="checkbox"
-                required
-                className="mt-0.5"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-              />
-              <span>
-                I understand that a viewing key reveals incoming payment
-                activity and cannot spend funds.
+              <span className="field-hint">
+                Leave blank to scan from recent blocks.
               </span>
             </label>
+            <CheckboxField checked={consent} onChange={setConsent} required>
+              I understand that a viewing key reveals incoming payment activity
+              and cannot authorize spending.
+            </CheckboxField>
             <button
               type="submit"
               disabled={busy || !consent || !ufvk.trim()}
               className="btn btn-primary"
             >
-              {busy ? "Validating…" : "Validate & connect UFVK"}
+              {busy ? "Saving…" : "Connect wallet"}
             </button>
           </form>
         )}
       </section>
 
-      <section className="panel p-6 space-y-3">
+      <section className="panel p-5 sm:p-6 space-y-3">
         <div className="flex items-center gap-2 text-[#1b2231]">
-          <ShieldCheck className="h-5 w-5 text-[#146646]" />
-          <h2 className="font-head text-base font-bold">Non-custodial guard</h2>
+          <ShieldCheck className="h-5 w-5 text-[#146646] shrink-0" />
+          <h2 className="font-head text-base font-bold">View-only security</h2>
         </div>
-        <p className="text-[13px] text-[#596476]">
-          The Rust backend validates bech32m charset and network prefix (
-          <code>{prefix}</code>). Seed phrases, <code>xprv</code>,{" "}
-          <code>zxviews</code>, and <code>secret-extended-key</code> values are
-          immediately rejected.
+        <p className="text-[13px] text-[#596476] leading-relaxed">
+          A Unified Full Viewing Key only lets Tally detect incoming payments.
+          It can never spend or move funds from your wallet.
         </p>
-        <p className="text-[13px] text-[#596476]">
-          For live compact-block scanning and real diversified addresses, run
-          the repository&apos;s Rust <code>scanner/</code> gRPC service and
-          verify connectivity under <strong>Stack &amp; Repo</strong>.
+        <p className="text-[13px] text-[#596476] leading-relaxed">
+          Never enter a seed phrase or private spending key. Keys that grant
+          spending access are automatically rejected.
         </p>
       </section>
     </div>
@@ -290,6 +286,14 @@ function BusinessSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!merchant) return;
+    setName(merchant.name);
+    setEmail(merchant.email);
+    setDescription(merchant.description);
+    setCurrency(merchant.default_currency);
+  }, [merchant]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -313,12 +317,16 @@ function BusinessSection({
   }
 
   return (
-    <form onSubmit={submit} className="panel p-6 max-w-xl space-y-4">
+    <form
+      onSubmit={submit}
+      onChange={() => setSaved(false)}
+      className="panel p-5 sm:p-6 max-w-xl space-y-4"
+    >
       <h2 className="font-head text-base font-bold text-[#1b2231]">
-        Workspace profile
+        Business profile
       </h2>
       <label className="field-label">
-        Workspace name
+        Business name
         <input
           className="input"
           required
@@ -333,6 +341,7 @@ function BusinessSection({
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          placeholder="support@example.com"
         />
       </label>
       <label className="field-label">
@@ -342,6 +351,7 @@ function BusinessSection({
           rows={3}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
+          placeholder="Shown to customers on receipts"
         />
       </label>
       <label className="field-label">
@@ -357,6 +367,10 @@ function BusinessSection({
             </option>
           ))}
         </select>
+        <span className="field-hint">
+          Applies to new invoices. Existing invoices keep their original
+          amounts.
+        </span>
       </label>
       <Alert>{error}</Alert>
       {saved && <Alert tone="success">Profile changes saved.</Alert>}
@@ -372,7 +386,10 @@ function IntegrationsSection() {
   const [hooks, setHooks] = useState<Webhook[]>([]);
   const [keyName, setKeyName] = useState("");
   const [hookUrl, setHookUrl] = useState("");
-  const [newSecret, setNewSecret] = useState<{ label: string; value: string } | null>(null);
+  const [newSecret, setNewSecret] = useState<{
+    label: string;
+    value: string;
+  } | null>(null);
   const [error, setError] = useState("");
 
   async function load() {
@@ -411,7 +428,7 @@ function IntegrationsSection() {
       setHookUrl("");
       if (created.secret) {
         setNewSecret({
-          label: "Webhook HMAC signing secret (shown once)",
+          label: "Webhook signing secret (shown once)",
           value: created.secret,
         });
       }
@@ -437,45 +454,47 @@ function IntegrationsSection() {
         </div>
       )}
 
-      <div className="grid lg:grid-cols-2 gap-5">
-        <section className="panel p-5 space-y-4">
+      <div className="grid lg:grid-cols-2 gap-5 items-start">
+        <section className="panel p-5 sm:p-6 space-y-4">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-[#903e57]" />
             <h2 className="font-head text-base font-bold text-[#1b2231]">
-              API keys (zck_…)
+              API keys
             </h2>
           </div>
-          <form onSubmit={addKey} className="flex gap-2">
+          <form onSubmit={addKey} className="flex flex-col sm:flex-row gap-2.5">
             <input
-              className="input"
+              className="input flex-1"
               required
-              placeholder="POS Terminal"
+              placeholder="Point of sale terminal"
               value={keyName}
               onChange={(e) => setKeyName(e.target.value)}
             />
-            <button type="submit" className="btn btn-primary btn-sm">
-              Create
+            <button type="submit" className="btn btn-primary shrink-0">
+              Create key
             </button>
           </form>
           <div className="divide-y divide-[#efede9] text-xs">
             {keys.length === 0 && (
-              <p className="text-[#596476] py-3">No API keys created.</p>
+              <p className="text-[#596476] py-3">No API keys created yet.</p>
             )}
             {keys.map((k) => (
               <div
                 key={k.id}
-                className="flex items-center justify-between py-2.5 gap-2"
+                className="flex items-center justify-between py-3 gap-3"
               >
-                <div>
-                  <div className="font-semibold text-[#1b2231]">{k.name}</div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-[#1b2231] truncate">
+                    {k.name}
+                  </div>
                   <code className="text-[#596476]">{k.key_prefix}…</code>
                 </div>
                 {k.revoked_at ? (
-                  <StatusPill status="cancelled" />
+                  <StatusPill status="inactive" />
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-danger btn-sm"
+                    className="btn btn-danger btn-sm shrink-0"
                     onClick={() => desktopApi.revokeApiKey(k.id).then(load)}
                   >
                     Revoke
@@ -486,23 +505,24 @@ function IntegrationsSection() {
           </div>
         </section>
 
-        <section className="panel p-5 space-y-4">
+        <section className="panel p-5 sm:p-6 space-y-4">
           <div className="flex items-center gap-2">
             <WebhookIcon className="h-4 w-4 text-[#903e57]" />
             <h2 className="font-head text-base font-bold text-[#1b2231]">
-              Webhooks (HTTPS only)
+              Webhooks
             </h2>
           </div>
-          <form onSubmit={addHook} className="flex gap-2">
+          <form onSubmit={addHook} className="flex flex-col sm:flex-row gap-2.5">
             <input
-              className="input"
+              className="input flex-1"
+              type="url"
               required
-              placeholder="https://store.example/hooks/zec"
+              placeholder="https://store.example/webhooks"
               value={hookUrl}
               onChange={(e) => setHookUrl(e.target.value)}
             />
-            <button type="submit" className="btn btn-primary btn-sm">
-              Add
+            <button type="submit" className="btn btn-primary shrink-0">
+              Add URL
             </button>
           </form>
           <div className="divide-y divide-[#efede9] text-xs">
@@ -512,19 +532,19 @@ function IntegrationsSection() {
             {hooks.map((w) => (
               <div
                 key={w.id}
-                className="flex items-center justify-between py-2.5 gap-2"
+                className="flex items-center justify-between py-3 gap-3"
               >
-                <div className="truncate">
+                <div className="min-w-0">
                   <div className="font-medium text-[#1b2231] truncate">
                     {w.url}
                   </div>
-                  <div className="text-[#596476]">
+                  <div className="text-[#596476] mt-0.5 truncate">
                     {w.subscribed_events.join(", ")}
                   </div>
                 </div>
                 <button
                   type="button"
-                  className="btn btn-danger btn-sm"
+                  className="btn btn-danger btn-sm shrink-0"
                   onClick={() => desktopApi.deleteWebhook(w.id).then(load)}
                 >
                   Delete
@@ -538,7 +558,7 @@ function IntegrationsSection() {
   );
 }
 
-function RepoAndConnectionSection({
+function PreferencesSection({
   config,
   onRefresh,
 }: {
@@ -546,7 +566,6 @@ function RepoAndConnectionSection({
   onRefresh: () => Promise<void>;
 }) {
   const [form, setForm] = useState<AppConfig>(config);
-  const [repo, setRepo] = useState<RepoOverview | null>(null);
   const [probes, setProbes] = useState<ServiceProbe[]>([]);
   const [probing, setProbing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -555,10 +574,6 @@ function RepoAndConnectionSection({
 
   useEffect(() => {
     setForm(config);
-    desktopApi
-      .repoOverview(config.repo_path)
-      .then(setRepo)
-      .catch(() => {});
   }, [config]);
 
   async function save(e: React.FormEvent) {
@@ -569,8 +584,6 @@ function RepoAndConnectionSection({
     try {
       await desktopApi.saveConfig(form);
       setSaved(true);
-      const ov = await desktopApi.repoOverview(form.repo_path);
-      setRepo(ov);
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -579,8 +592,9 @@ function RepoAndConnectionSection({
     }
   }
 
-  async function runProbe() {
+  async function checkConnection() {
     setProbing(true);
+    setError("");
     try {
       setProbes(await desktopApi.probeBackend());
     } catch (err) {
@@ -591,98 +605,109 @@ function RepoAndConnectionSection({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="grid lg:grid-cols-2 gap-5">
-        <form onSubmit={save} className="panel p-5 space-y-4">
-          <h2 className="font-head text-base font-bold text-[#1b2231]">
-            Gateway &amp; scanner configuration
-          </h2>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <label className="field-label">
-              Zcash network
-              <select
-                className="input"
-                value={form.network}
-                onChange={(e) => setForm({ ...form, network: e.target.value })}
-              >
-                <option value="testnet">testnet</option>
-                <option value="mainnet">mainnet</option>
-              </select>
-            </label>
-            <label className="field-label">
-              Fallback KZT / ZEC
-              <input
-                className="input"
-                value={form.fixed_rate_kzt_per_zec}
-                onChange={(e) =>
-                  setForm({ ...form, fixed_rate_kzt_per_zec: e.target.value })
-                }
-              />
-            </label>
-          </div>
+    <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <form
+        onSubmit={save}
+        onChange={() => setSaved(false)}
+        className="panel p-5 sm:p-6 space-y-4"
+      >
+        <h2 className="font-head text-base font-bold text-[#1b2231]">
+          Payment preferences
+        </h2>
+        <div className="grid sm:grid-cols-2 gap-3.5">
           <label className="field-label">
-            Go API Gateway URL
+            Fallback rate (KZT / ZEC)
             <input
               className="input"
-              value={form.gateway_url}
+              inputMode="decimal"
+              value={form.fixed_rate_kzt_per_zec}
               onChange={(e) =>
-                setForm({ ...form, gateway_url: e.target.value })
+                setForm({ ...form, fixed_rate_kzt_per_zec: e.target.value })
               }
-              placeholder="http://localhost"
             />
           </label>
           <label className="field-label">
-            Rust WalletScanner gRPC address
+            Invoice expiry (minutes)
             <input
-              className="input font-mono text-xs"
-              value={form.scanner_grpc_addr}
+              className="input"
+              type="number"
+              min={1}
+              max={1440}
+              value={form.invoice_ttl_minutes}
               onChange={(e) =>
-                setForm({ ...form, scanner_grpc_addr: e.target.value })
+                setForm({
+                  ...form,
+                  invoice_ttl_minutes: Math.max(1, Number(e.target.value) || 15),
+                })
               }
-              placeholder="127.0.0.1:50051"
             />
           </label>
-          <label className="field-label">
-            Local zeccheckout repo path
-            <input
-              className="input font-mono text-xs"
-              value={form.repo_path}
-              onChange={(e) => setForm({ ...form, repo_path: e.target.value })}
-              placeholder="../zeccheckout"
-            />
-          </label>
-          <Alert>{error}</Alert>
-          {saved && <Alert tone="success">Configuration saved.</Alert>}
-          <button type="submit" disabled={saving} className="btn btn-primary">
-            {saving ? "Saving…" : "Save configuration"}
-          </button>
-        </form>
+        </div>
+        <label className="field-label">
+          Required confirmations
+          <input
+            className="input"
+            type="number"
+            min={1}
+            max={100}
+            value={form.required_confirmations}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                required_confirmations: Math.max(
+                  1,
+                  Number(e.target.value) || 1,
+                ),
+              })
+            }
+          />
+        </label>
+        <label className="field-label">
+          Gateway URL (optional)
+          <input
+            className="input"
+            value={form.gateway_url}
+            onChange={(e) =>
+              setForm({ ...form, gateway_url: e.target.value })
+            }
+            placeholder="https://payments.example.com"
+          />
+        </label>
+        <Alert>{error}</Alert>
+        {saved && <Alert tone="success">Preferences saved.</Alert>}
+        <button type="submit" disabled={saving} className="btn btn-primary">
+          {saving ? "Saving…" : "Save preferences"}
+        </button>
+      </form>
 
-        <section className="panel p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-head text-base font-bold text-[#1b2231]">
-              Live service probes
-            </h2>
-            <button
-              type="button"
-              disabled={probing}
-              onClick={runProbe}
-              className="btn btn-secondary btn-sm"
-            >
-              <Activity className="h-3.5 w-3.5" />
-              {probing ? "Probing…" : "Probe stack"}
-            </button>
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-head text-base font-bold text-[#1b2231]">
+            Service status
+          </h2>
+          <button
+            type="button"
+            disabled={probing}
+            onClick={checkConnection}
+            className="btn btn-secondary btn-sm"
+          >
+            <Activity className="h-3.5 w-3.5" />
+            {probing ? "Checking…" : "Check status"}
+          </button>
+        </div>
+        <p className="text-[13px] text-[#596476]">
+          Verify connectivity to your configured payment gateway.
+        </p>
+        {probes.length === 0 ? (
+          <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] px-4 py-5 text-center text-xs text-[#596476]">
+            Run a status check to inspect endpoint availability.
           </div>
-          <p className="text-xs text-[#596476]">
-            Checks <code>/healthz</code>, <code>/readyz</code>,{" "}
-            <code>/api/v1/public/config</code>, and the Rust scanner gRPC TCP
-            port directly from Rust.
-          </p>
+        ) : (
           <div className="space-y-2">
             {probes.map((p) => (
               <div
                 key={p.name}
-                className="flex items-start gap-2.5 rounded-xl border border-[#e4e2df] bg-[#f8f6f2] p-3 text-xs"
+                className="flex items-start gap-2.5 rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-3 text-xs"
               >
                 {p.ok ? (
                   <CheckCircle2 className="h-4 w-4 text-[#146646] shrink-0 mt-0.5" />
@@ -690,96 +715,16 @@ function RepoAndConnectionSection({
                   <XCircle className="h-4 w-4 text-[#a52f48] shrink-0 mt-0.5" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-[#1b2231]">{p.name}</div>
-                  <code className="text-[11px] text-[#596476] break-all">
+                  <div className="font-semibold text-[#1b2231]">
+                    {p.ok ? "Reachable" : "Unavailable"}
+                  </div>
+                  <div className="text-[#596476] mt-0.5 break-all">
                     {p.target}
-                  </code>
-                  <div className="text-[#596476] mt-0.5">{p.detail}</div>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
-        </section>
-      </div>
-
-      {/* Repository folder overview */}
-      <section className="panel overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e4e2df] px-5 py-4">
-          <div>
-            <h2 className="font-head text-base font-bold text-[#1b2231]">
-              Repository folders (zeccheckout)
-            </h2>
-            {repo && (
-              <code className="text-xs text-[#596476]">{repo.root}</code>
-            )}
-          </div>
-          {repo && (
-            <StatusPill status={repo.valid ? "synced" : "error"} />
-          )}
-        </div>
-        {repo && (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#e4e2df] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
-                  <tr>
-                    <th className="px-5 py-2.5">Folder</th>
-                    <th className="px-4 py-2.5">Tech stack</th>
-                    <th className="px-4 py-2.5">Role</th>
-                    <th className="px-5 py-2.5 text-right">Files</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#efede9]">
-                  {repo.folders.map((f) => (
-                    <tr key={f.name}>
-                      <td className="px-5 py-2.5 font-mono font-semibold text-[#1b2231]">
-                        {f.name}/
-                      </td>
-                      <td className="px-4 py-2.5 text-[#596476]">{f.stack}</td>
-                      <td className="px-4 py-2.5 text-[#1b2231]">{f.role}</td>
-                      <td className="px-5 py-2.5 text-right font-mono text-[#596476]">
-                        {f.exists ? f.file_count : "missing"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {(repo.proto_services.length > 0 || repo.migrations.length > 0) && (
-              <div className="grid md:grid-cols-2 gap-4 border-t border-[#e4e2df] bg-[#f8f6f2] p-5 text-xs">
-                <div>
-                  <div className="font-semibold uppercase tracking-wider text-[#596476] mb-1.5">
-                    gRPC RPCs (proto/scanner.proto)
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {repo.proto_services.map((rpc) => (
-                      <code
-                        key={rpc}
-                        className="rounded-md bg-white border border-[#e4e2df] px-2 py-0.5 text-[#1b2231]"
-                      >
-                        {rpc}
-                      </code>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <div className="font-semibold uppercase tracking-wider text-[#596476] mb-1.5">
-                    SQL Migrations (backend/migrations)
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {repo.migrations.map((m) => (
-                      <code
-                        key={m}
-                        className="rounded-md bg-white border border-[#e4e2df] px-2 py-0.5 text-[#1b2231]"
-                      >
-                        {m}
-                      </code>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </>
         )}
       </section>
     </div>

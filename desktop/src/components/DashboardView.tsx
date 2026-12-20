@@ -34,12 +34,9 @@ export function DashboardView({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-head text-2xl font-bold text-[#1b2231]">
-            Overview
-          </h1>
-          <p className="text-[13.5px] text-[#596476]">
-            Monitor shielded ZEC settlements, invoice states, and viewing key
-            status.
+          <h1 className="page-title">Overview</h1>
+          <p className="mt-0.5 text-[13.5px] text-[#596476]">
+            Track incoming ZEC payments, invoices, and wallet status.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onNewInvoice}>
@@ -48,14 +45,15 @@ export function DashboardView({
         </button>
       </div>
 
-      {/* Onboarding steps */}
       {(!walletReady || !started) && (
-        <section className="panel p-5 space-y-4">
-          <div className="flex items-center justify-between">
+        <section className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="font-head text-base font-bold text-[#1b2231]">
-              {!walletReady ? "Connect your view-only wallet" : "Ready for your first invoice"}
+              {!walletReady
+                ? "Connect your view-only wallet"
+                : "Ready for your first invoice"}
             </h2>
-            <span className="text-xs font-medium text-[#596476]">
+            <span className="text-xs font-medium text-[#596476] shrink-0">
               Quick setup
             </span>
           </div>
@@ -66,7 +64,7 @@ export function DashboardView({
               className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition ${
                 walletReady
                   ? "border-[#b7e4cc] bg-[#def5e9]/50 text-[#146646]"
-                  : "border-[#e4e2df] bg-[#f8f6f2] hover:border-[#c8c4be]"
+                  : "border-[#dfddd8] bg-[#f8f6f2] hover:border-[#c8c4bc]"
               }`}
             >
               {walletReady ? (
@@ -74,9 +72,9 @@ export function DashboardView({
               ) : (
                 <WalletIcon className="h-5 w-5 shrink-0 text-[#903e57]" />
               )}
-              <div>
-                <div className="text-sm font-semibold">
-                  {walletReady ? "UFVK validated" : "Connect UFVK"}
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">
+                  {walletReady ? "Viewing key connected" : "Connect viewing key"}
                 </div>
                 <div className="text-xs opacity-75">View-only access</div>
               </div>
@@ -88,7 +86,7 @@ export function DashboardView({
               className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition ${
                 started
                   ? "border-[#b7e4cc] bg-[#def5e9]/50 text-[#146646]"
-                  : "border-[#e4e2df] bg-[#f8f6f2] hover:border-[#c8c4be]"
+                  : "border-[#dfddd8] bg-[#f8f6f2] hover:border-[#c8c4bc]"
               }`}
             >
               {started ? (
@@ -96,22 +94,22 @@ export function DashboardView({
               ) : (
                 <ReceiptText className="h-5 w-5 shrink-0 text-[#903e57]" />
               )}
-              <div>
-                <div className="text-sm font-semibold">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">
                   {started ? "Invoices created" : "Create invoice"}
                 </div>
-                <div className="text-xs opacity-75">ZIP-321 URI &amp; QR</div>
+                <div className="text-xs opacity-75">Payment link &amp; QR</div>
               </div>
             </button>
 
-            <div className="flex items-center gap-3 rounded-xl border border-[#e4e2df] bg-[#f8f6f2] p-3.5">
+            <div className="flex items-center gap-3 rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-3.5">
               <ShieldCheck className="h-5 w-5 shrink-0 text-[#596476]" />
-              <div>
-                <div className="text-sm font-semibold text-[#1b2231]">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[#1b2231] truncate">
                   Track confirmations
                 </div>
                 <div className="text-xs text-[#596476]">
-                  State machine verified
+                  Live payment status
                 </div>
               </div>
             </div>
@@ -119,8 +117,7 @@ export function DashboardView({
         </section>
       )}
 
-      {/* KPI Metrics */}
-      <section className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl bg-[#131b29] p-5 text-white shadow-sm">
           <div className="text-xs font-medium text-[#c1c9d7]">Total sales</div>
           <div className="mt-2 font-head text-2xl font-bold tracking-tight">
@@ -137,13 +134,13 @@ export function DashboardView({
           <div className="mt-2 font-head text-2xl font-bold text-[#1b2231]">
             {summary?.total_received_zec ?? "0"}
           </div>
-          <div className="mt-1 text-xs text-[#596476]">Shielded zatoshi total</div>
+          <div className="mt-1 text-xs text-[#596476]">Confirmed total</div>
         </div>
 
         <button
           type="button"
           onClick={() => onNavigate("invoices")}
-          className="panel p-5 text-left transition hover:border-[#c8c4be]"
+          className="panel p-5 text-left transition hover:border-[#c8c4bc]"
         >
           <div className="flex items-center justify-between text-xs font-medium text-[#596476]">
             <span>Invoices</span>
@@ -161,7 +158,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate("invoices")}
-          className="panel p-5 text-left transition hover:border-[#c8c4be]"
+          className="panel p-5 text-left transition hover:border-[#c8c4bc]"
         >
           <div className="flex items-center justify-between text-xs font-medium text-[#596476]">
             <span>Needs review</span>
@@ -176,10 +173,9 @@ export function DashboardView({
         </button>
       </section>
 
-      {/* Main grid */}
-      <div className="grid lg:grid-cols-[1.6fr_1fr] gap-5">
+      <div className="grid lg:grid-cols-[minmax(0,1.65fr)_minmax(260px,1fr)] gap-5">
         <section className="panel overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#e4e2df] px-5 py-4">
+          <div className="flex items-center justify-between border-b border-[#dfddd8] px-5 py-4">
             <h2 className="font-head text-base font-bold text-[#1b2231]">
               Recent invoices
             </h2>
@@ -195,7 +191,7 @@ export function DashboardView({
             <EmptyState
               icon={<ReceiptText className="h-5 w-5" />}
               title="No invoices yet"
-              description="Create your first invoice to lock a fiat-to-ZEC rate and generate a ZIP-321 QR code."
+              description="Create your first invoice to lock a rate and generate a payment QR code."
               action={
                 <button
                   type="button"
@@ -207,9 +203,9 @@ export function DashboardView({
               }
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#e4e2df] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
+            <div className="table-shell">
+              <table>
+                <thead className="border-b border-[#dfddd8] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
                   <tr>
                     <th className="px-5 py-2.5">Reference</th>
                     <th className="px-4 py-2.5">Amount</th>
@@ -232,7 +228,7 @@ export function DashboardView({
                           {inv.items.length} item{inv.items.length === 1 ? "" : "s"}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         <div className="font-semibold text-[#1b2231]">
                           {fmtFiat(inv.total_fiat, inv.currency)}
                         </div>
@@ -243,7 +239,7 @@ export function DashboardView({
                       <td className="px-4 py-3">
                         <StatusPill status={inv.status} />
                       </td>
-                      <td className="px-5 py-3 text-right text-xs text-[#596476]">
+                      <td className="px-5 py-3 text-right text-xs text-[#596476] whitespace-nowrap">
                         {fmtDate(inv.created_at)}
                       </td>
                     </tr>
@@ -256,7 +252,7 @@ export function DashboardView({
 
         <section className="panel p-5 flex flex-col justify-between gap-4">
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="font-head text-base font-bold text-[#1b2231]">
                 Viewing key wallet
               </h2>
@@ -264,16 +260,6 @@ export function DashboardView({
             </div>
             {wallet && wallet.status !== "disconnected" ? (
               <dl className="space-y-2.5 text-xs">
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#596476]">Network</dt>
-                  <dd className="font-semibold uppercase text-[#1b2231]">
-                    {wallet.network}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#596476]">Provider</dt>
-                  <dd className="font-medium text-[#1b2231]">{wallet.provider}</dd>
-                </div>
                 {wallet.key_fingerprint && (
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#596476]">Fingerprint</dt>
@@ -284,17 +270,21 @@ export function DashboardView({
                 )}
                 {wallet.birthday_height !== null && (
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#596476]">Birthday height</dt>
+                    <dt className="text-[#596476]">Start height</dt>
                     <dd className="font-mono text-[#1b2231]">
                       {wallet.birthday_height.toLocaleString()}
                     </dd>
                   </div>
                 )}
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#596476]">Access</dt>
+                  <dd className="font-medium text-[#1b2231]">View-only</dd>
+                </div>
               </dl>
             ) : (
               <p className="text-[13px] text-[#596476]">
-                No UFVK connected yet. Connect a view-only key to validate it
-                against the selected Zcash network or attach a remote scanner.
+                No viewing key connected yet. Add your Unified Full Viewing Key
+                to start receiving payments directly in your wallet.
               </p>
             )}
           </div>
@@ -309,21 +299,20 @@ export function DashboardView({
         </section>
       </div>
 
-      {/* Recent payments */}
       <section className="panel overflow-hidden">
-        <div className="border-b border-[#e4e2df] px-5 py-4">
+        <div className="border-b border-[#dfddd8] px-5 py-4">
           <h2 className="font-head text-base font-bold text-[#1b2231]">
             Recent payments
           </h2>
         </div>
         {payments.length === 0 ? (
           <div className="px-5 py-8 text-center text-[13px] text-[#596476]">
-            No payment events recorded yet.
+            No payments recorded yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#e4e2df] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
+          <div className="table-shell">
+            <table>
+              <thead className="border-b border-[#dfddd8] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
                 <tr>
                   <th className="px-5 py-2.5">Transaction</th>
                   <th className="px-4 py-2.5">Amount</th>
@@ -341,16 +330,13 @@ export function DashboardView({
                         </code>
                         <CopyButton value={p.transaction_id} label="Copy" small />
                       </div>
-                      <div className="text-xs text-[#596476]">
+                      <div className="text-xs text-[#596476] mt-0.5">
                         {fmtDate(p.detected_at)}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <div className="font-semibold text-[#1b2231]">
                         {p.amount_zec} ZEC
-                      </div>
-                      <div className="text-xs uppercase text-[#596476]">
-                        {p.pool}
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -368,7 +354,7 @@ export function DashboardView({
                     </td>
                     <td className="px-5 py-3">
                       <StatusPill status={p.status} />
-                      <div className="text-xs text-[#596476]">
+                      <div className="text-xs text-[#596476] mt-0.5">
                         {p.confirmations} confirmation
                         {p.confirmations === 1 ? "" : "s"}
                       </div>

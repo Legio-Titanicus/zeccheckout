@@ -6,7 +6,6 @@ import {
   Printer,
   ReceiptText,
   Trash2,
-  Zap,
 } from "lucide-react";
 import {
   CURRENCIES,
@@ -20,25 +19,25 @@ import { desktopApi } from "@/lib/tauri";
 import type { Invoice, InvoiceItemInput, Product } from "@/lib/types";
 import {
   Alert,
+  CheckboxField,
   CopyButton,
   CopyField,
   EmptyState,
   Modal,
-  NetBadge,
   StatusPill,
 } from "./ui";
 
 const STATUS_TABS = [
-  "",
-  "pending",
-  "detected",
-  "confirming",
-  "paid",
-  "underpaid",
-  "overpaid",
-  "review_required",
-  "expired",
-  "cancelled",
+  { id: "", label: "All" },
+  { id: "pending", label: "Awaiting payment" },
+  { id: "detected", label: "Detected" },
+  { id: "confirming", label: "Confirming" },
+  { id: "paid", label: "Paid" },
+  { id: "underpaid", label: "Partial" },
+  { id: "overpaid", label: "Overpaid" },
+  { id: "review_required", label: "Needs review" },
+  { id: "expired", label: "Expired" },
+  { id: "cancelled", label: "Cancelled" },
 ] as const;
 
 export function InvoicesView({
@@ -92,12 +91,9 @@ export function InvoicesView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-head text-2xl font-bold text-[#1b2231]">
-            Invoices
-          </h1>
-          <p className="text-[13.5px] text-[#596476]">
-            Locked fiat-to-ZEC payment requests with ZIP-321 URIs and
-            reconciliation state.
+          <h1 className="page-title">Invoices</h1>
+          <p className="mt-0.5 text-[13.5px] text-[#596476]">
+            Create and track ZEC payment requests with locked exchange rates.
           </p>
         </div>
         <button
@@ -113,16 +109,16 @@ export function InvoicesView({
       <div className="flex flex-wrap gap-1.5">
         {STATUS_TABS.map((s) => (
           <button
-            key={s || "all"}
+            key={s.id || "all"}
             type="button"
-            onClick={() => setFilter(s)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-              filter === s
+            onClick={() => setFilter(s.id)}
+            className={`min-h-[32px] rounded-full px-3 text-xs font-semibold transition ${
+              filter === s.id
                 ? "bg-[#131b29] text-white"
-                : "bg-white border border-[#e4e2df] text-[#596476] hover:text-[#1b2231]"
+                : "bg-white border border-[#dfddd8] text-[#596476] hover:border-[#c8c4bc] hover:text-[#1b2231]"
             }`}
           >
-            {s ? s.replace(/_/g, " ") : "All"}
+            {s.label}
           </button>
         ))}
       </div>
@@ -144,9 +140,9 @@ export function InvoicesView({
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#e4e2df] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
+          <div className="table-shell">
+            <table>
+              <thead className="border-b border-[#dfddd8] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
                 <tr>
                   <th className="px-5 py-2.5">Reference</th>
                   <th className="px-4 py-2.5">Fiat</th>
@@ -162,7 +158,7 @@ export function InvoicesView({
                     onClick={() => onSelect(inv.id)}
                     className="cursor-pointer transition hover:bg-[#faf9f6]"
                   >
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3.5">
                       <div className="font-semibold text-[#1b2231]">
                         {inv.external_reference || `#${shortId(inv.id)}`}
                       </div>
@@ -170,16 +166,16 @@ export function InvoicesView({
                         {inv.note || `${inv.items.length} line item(s)`}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-semibold text-[#1b2231]">
+                    <td className="px-4 py-3.5 font-semibold text-[#1b2231] whitespace-nowrap">
                       {fmtFiat(inv.total_fiat, inv.currency)}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#1b2231]">
+                    <td className="px-4 py-3.5 font-mono text-xs text-[#1b2231] whitespace-nowrap">
                       {inv.amount_zec} ZEC
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">
                       <StatusPill status={inv.status} />
                     </td>
-                    <td className="px-5 py-3 text-right text-xs text-[#596476]">
+                    <td className="px-5 py-3.5 text-right text-xs text-[#596476] whitespace-nowrap">
                       {fmtDate(inv.created_at)}
                     </td>
                   </tr>
@@ -222,7 +218,7 @@ function InvoiceDetail({
 
   useEffect(() => {
     desktopApi
-      .renderQrSvg(inv.payment_uri, 210)
+      .renderQrSvg(inv.payment_uri, 204)
       .then(setQrSvg)
       .catch(() => setQrSvg(""));
   }, [inv.payment_uri]);
@@ -243,7 +239,7 @@ function InvoiceDetail({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
@@ -252,7 +248,7 @@ function InvoiceDetail({
             <ArrowLeft className="h-3.5 w-3.5" />
             Back
           </button>
-          <h1 className="font-head text-2xl font-bold text-[#1b2231]">
+          <h1 className="page-title truncate">
             {inv.external_reference || `Invoice #${shortId(inv.id)}`}
           </h1>
           <StatusPill status={inv.status} />
@@ -279,26 +275,26 @@ function InvoiceDetail({
 
       <Alert>{error}</Alert>
 
-      <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-5">
-        <section className="panel p-6 space-y-5">
+      <div className="grid lg:grid-cols-[1.08fr_0.92fr] gap-5 items-start">
+        <section className="panel p-5 sm:p-6 space-y-5">
           <h2 className="font-head text-base font-bold text-[#1b2231]">
             Order details
           </h2>
-          <div className="rounded-xl border border-[#e4e2df] bg-[#f8f6f2] divide-y divide-[#e4e2df]">
+          <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] divide-y divide-[#dfddd8]">
             {inv.items.map((item, idx) => (
               <div
                 key={idx}
-                className="flex items-center justify-between px-4 py-2.5 text-sm"
+                className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
               >
-                <div>
-                  <div className="font-medium text-[#1b2231]">
+                <div className="min-w-0">
+                  <div className="font-medium text-[#1b2231] truncate">
                     {item.product_name}
                   </div>
                   <div className="text-xs text-[#596476]">
                     {amount(item.unit_price)} × {item.quantity}
                   </div>
                 </div>
-                <div className="font-semibold text-[#1b2231]">
+                <div className="font-semibold text-[#1b2231] whitespace-nowrap">
                   {fmtFiat(item.total_price, inv.currency)}
                 </div>
               </div>
@@ -307,41 +303,35 @@ function InvoiceDetail({
 
           <CopyField label="Invoice ID" value={inv.id} />
 
-          <dl className="grid sm:grid-cols-2 gap-y-3 gap-x-6 text-xs">
+          <dl className="grid sm:grid-cols-2 gap-y-3.5 gap-x-6 text-xs">
             <div>
               <dt className="text-[#596476]">Created</dt>
-              <dd className="font-semibold text-[#1b2231]">
+              <dd className="font-semibold text-[#1b2231] mt-0.5">
                 {fmtDate(inv.created_at, true)}
               </dd>
             </div>
             <div>
               <dt className="text-[#596476]">Expires</dt>
-              <dd className="font-semibold text-[#1b2231]">
+              <dd className="font-semibold text-[#1b2231] mt-0.5">
                 {fmtDate(inv.expires_at, true)}
               </dd>
             </div>
             <div>
               <dt className="text-[#596476]">Locked rate (per ZEC)</dt>
-              <dd className="font-semibold text-[#1b2231]">
+              <dd className="font-semibold text-[#1b2231] mt-0.5">
                 {inv.exchange_rate} {inv.currency}
               </dd>
             </div>
             <div>
-              <dt className="text-[#596476]">Rate source</dt>
-              <dd className="font-semibold text-[#1b2231]">
-                {inv.exchange_rate_source}
-              </dd>
-            </div>
-            <div>
               <dt className="text-[#596476]">Confirmations</dt>
-              <dd className="font-semibold text-[#1b2231]">
+              <dd className="font-semibold text-[#1b2231] mt-0.5">
                 {inv.confirmations}
               </dd>
             </div>
             {inv.paid_at && (
               <div>
                 <dt className="text-[#596476]">Paid at</dt>
-                <dd className="font-semibold text-[#146646]">
+                <dd className="font-semibold text-[#146646] mt-0.5">
                   {fmtDate(inv.paid_at, true)}
                 </dd>
               </div>
@@ -349,7 +339,7 @@ function InvoiceDetail({
           </dl>
 
           {inv.note && (
-            <div className="text-xs text-[#596476] border-t border-[#e4e2df] pt-3">
+            <div className="text-xs text-[#596476] border-t border-[#dfddd8] pt-3">
               <strong className="text-[#1b2231]">Note:</strong> {inv.note}
             </div>
           )}
@@ -357,7 +347,7 @@ function InvoiceDetail({
           {inv.status !== "paid" &&
             inv.status !== "cancelled" &&
             inv.status !== "expired" && (
-              <div className="pt-2 no-print">
+              <div className="pt-1 no-print">
                 <button
                   type="button"
                   disabled={busy}
@@ -372,37 +362,34 @@ function InvoiceDetail({
             )}
         </section>
 
-        <section className="panel p-6 space-y-5">
-          <div className="flex items-center justify-between">
+        <section className="panel p-5 sm:p-6 space-y-5">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-head text-base font-bold text-[#1b2231]">
               Payment request
             </h2>
-            <NetBadge network={inv.network} />
+            <StatusPill status={inv.status} />
           </div>
 
           <div>
             <div className="font-head text-3xl font-bold text-[#1b2231]">
               {fmtFiat(inv.total_fiat, inv.currency)}
             </div>
-            <div className="text-sm font-semibold text-[#903e57]">
-              {inv.amount_zec} ZEC{" "}
-              <span className="font-normal text-[#596476]">
-                ({inv.amount_zatoshi.toLocaleString()} zatoshi)
-              </span>
+            <div className="text-sm font-semibold text-[#903e57] mt-0.5">
+              {inv.amount_zec} ZEC
             </div>
           </div>
 
-          <dl className="flex flex-wrap gap-6 text-xs border-y border-[#e4e2df] py-3">
+          <dl className="flex flex-wrap gap-6 text-xs border-y border-[#dfddd8] py-3">
             <div>
               <dt className="text-[#596476]">Received</dt>
-              <dd className="font-semibold text-[#1b2231]">
+              <dd className="font-semibold text-[#1b2231] mt-0.5">
                 {inv.received_zec} ZEC
               </dd>
             </div>
             {inv.status === "underpaid" && (
               <div>
                 <dt className="text-[#596476]">Remaining</dt>
-                <dd className="font-semibold text-[#a52f48]">
+                <dd className="font-semibold text-[#a52f48] mt-0.5">
                   {subZec(inv.amount_zec, inv.received_zec)} ZEC
                 </dd>
               </div>
@@ -410,7 +397,7 @@ function InvoiceDetail({
             {inv.status === "overpaid" && (
               <div>
                 <dt className="text-[#596476]">Extra</dt>
-                <dd className="font-semibold text-[#146646]">
+                <dd className="font-semibold text-[#146646] mt-0.5">
                   {subZec(inv.received_zec, inv.amount_zec)} ZEC
                 </dd>
               </div>
@@ -420,19 +407,19 @@ function InvoiceDetail({
           {qrSvg && (
             <div className="flex justify-center">
               <div
-                className="rounded-2xl border border-[#e4e2df] bg-white p-3"
+                className="rounded-2xl border border-[#dfddd8] bg-white p-3"
                 dangerouslySetInnerHTML={{ __html: qrSvg }}
               />
             </div>
           )}
 
           <CopyField label="Receiving address" value={inv.receiving_address} />
-          <CopyField label="ZIP-321 payment URI" value={inv.payment_uri} />
+          <CopyField label="Payment link" value={inv.payment_uri} />
 
           <div className="flex flex-wrap gap-2">
             <CopyButton
               value={inv.checkout_url}
-              label="Copy checkout link"
+              label="Copy checkout URL"
               small
             />
             <button
@@ -444,17 +431,11 @@ function InvoiceDetail({
             </button>
           </div>
 
-          {/* Local state-machine tester */}
-          <div className="rounded-xl border border-dashed border-[#c8c4be] bg-[#f8f6f2] p-3.5 space-y-2.5 no-print">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
-              <Zap className="h-3.5 w-3.5 text-[#903e57]" />
-              Local state-machine test events
+          <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-3.5 space-y-2.5 no-print">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
+              Manual payment status
             </div>
-            <p className="text-xs text-[#596476]">
-              Exercises the Rust port of <code>backend/internal/payment</code>{" "}
-              locally (does not broadcast on-chain).
-            </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busy}
@@ -472,7 +453,7 @@ function InvoiceDetail({
                   )
                 }
               >
-                Half (underpaid)
+                Mark partial
               </button>
               <button
                 type="button"
@@ -491,7 +472,7 @@ function InvoiceDetail({
                   )
                 }
               >
-                Mempool (detected)
+                Mark detected
               </button>
               <button
                 type="button"
@@ -510,7 +491,7 @@ function InvoiceDetail({
                   )
                 }
               >
-                Confirm exact (paid)
+                Mark paid
               </button>
             </div>
           </div>
@@ -558,10 +539,7 @@ function CreateInvoiceModal({
     ]);
   }
 
-  function updateLine(
-    idx: number,
-    patch: Partial<(typeof lines)[number]>,
-  ) {
+  function updateLine(idx: number, patch: Partial<(typeof lines)[number]>) {
     setLines((prev) =>
       prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)),
     );
@@ -603,7 +581,7 @@ function CreateInvoiceModal({
   return (
     <Modal open={open} title="Create invoice" onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid sm:grid-cols-2 gap-3.5">
           <label className="field-label">
             Currency
             <select
@@ -630,7 +608,7 @@ function CreateInvoiceModal({
         </div>
 
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#596476]">
               Line items
             </span>
@@ -646,42 +624,47 @@ function CreateInvoiceModal({
           {lines.map((line, idx) => (
             <div
               key={idx}
-              className="rounded-xl border border-[#e4e2df] bg-[#f8f6f2] p-3 space-y-2.5"
+              className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-3.5 space-y-3"
             >
-              <div className="flex items-center gap-2">
-                <select
-                  className="input"
-                  value={line.product_id}
-                  onChange={(e) =>
-                    updateLine(idx, {
-                      product_id: e.target.value,
-                      name: "",
-                      unit_price: "",
-                    })
-                  }
-                >
-                  <option value="">Custom item…</option>
-                  {matchingProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} — {fmtFiat(p.price, p.currency)}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  className="input w-24 shrink-0"
-                  type="number"
-                  min={1}
-                  max={10000}
-                  value={line.quantity}
-                  onChange={(e) =>
-                    updateLine(idx, { quantity: Number(e.target.value) || 1 })
-                  }
-                  aria-label="Quantity"
-                />
+              <div className="grid grid-cols-[minmax(0,1fr)_88px_auto] gap-2.5 items-end">
+                <label className="field-label">
+                  Product
+                  <select
+                    className="input"
+                    value={line.product_id}
+                    onChange={(e) =>
+                      updateLine(idx, {
+                        product_id: e.target.value,
+                        name: "",
+                        unit_price: "",
+                      })
+                    }
+                  >
+                    <option value="">Custom item…</option>
+                    {matchingProducts.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {fmtFiat(p.price, p.currency)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-label">
+                  Qty
+                  <input
+                    className="input text-center"
+                    type="number"
+                    min={1}
+                    max={10000}
+                    value={line.quantity}
+                    onChange={(e) =>
+                      updateLine(idx, { quantity: Number(e.target.value) || 1 })
+                    }
+                  />
+                </label>
                 {lines.length > 1 && (
                   <button
                     type="button"
-                    className="rounded-lg p-2 text-[#a52f48] hover:bg-[#fdf1f4]"
+                    className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-lg border border-[#e6c6ce] bg-white text-[#a52f48] hover:bg-[#fdf1f4]"
                     onClick={() =>
                       setLines((prev) => prev.filter((_, i) => i !== idx))
                     }
@@ -692,23 +675,32 @@ function CreateInvoiceModal({
                 )}
               </div>
               {!line.product_id && (
-                <div className="grid sm:grid-cols-[1.5fr_1fr] gap-2">
-                  <input
-                    className="input"
-                    required
-                    placeholder="Item name (e.g. Cappuccino)"
-                    value={line.name}
-                    onChange={(e) => updateLine(idx, { name: e.target.value })}
-                  />
-                  <input
-                    className="input"
-                    required
-                    placeholder={`Unit price (${currency})`}
-                    value={line.unit_price}
-                    onChange={(e) =>
-                      updateLine(idx, { unit_price: e.target.value })
-                    }
-                  />
+                <div className="grid sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-2.5">
+                  <label className="field-label">
+                    Item name
+                    <input
+                      className="input"
+                      required
+                      placeholder="Cappuccino"
+                      value={line.name}
+                      onChange={(e) =>
+                        updateLine(idx, { name: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field-label">
+                    Unit price ({currency})
+                    <input
+                      className="input"
+                      required
+                      inputMode="decimal"
+                      placeholder="1500.00"
+                      value={line.unit_price}
+                      onChange={(e) =>
+                        updateLine(idx, { unit_price: e.target.value })
+                      }
+                    />
+                  </label>
                 </div>
               )}
             </div>
@@ -722,23 +714,18 @@ function CreateInvoiceModal({
             rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Displayed on checkout receipt"
+            placeholder="Displayed on the customer receipt"
           />
         </label>
 
-        <label className="flex items-center gap-2 text-xs text-[#1b2231]">
-          <input
-            type="checkbox"
-            checked={useLiveRate}
-            onChange={(e) => setUseLiveRate(e.target.checked)}
-          />
-          Try live CoinGecko ZEC/{currency} spot rate first (falls back to
-          configured local rate if offline)
-        </label>
+        <CheckboxField checked={useLiveRate} onChange={setUseLiveRate}>
+          Use live ZEC/{currency} exchange rate (falls back to your configured
+          default rate when offline)
+        </CheckboxField>
 
         <Alert>{error}</Alert>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-wrap justify-end gap-2.5 pt-2">
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancel
           </button>

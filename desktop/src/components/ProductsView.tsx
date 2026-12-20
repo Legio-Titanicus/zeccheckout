@@ -3,7 +3,7 @@ import { Package, Plus, Search, Pencil } from "lucide-react";
 import { CURRENCIES, fmtFiat, validPrice } from "@/lib/format";
 import { desktopApi } from "@/lib/tauri";
 import type { Product } from "@/lib/types";
-import { Alert, EmptyState, Modal, StatusPill } from "./ui";
+import { Alert, CheckboxField, EmptyState, Modal, StatusPill } from "./ui";
 
 export function ProductsView({
   products,
@@ -30,11 +30,9 @@ export function ProductsView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-head text-2xl font-bold text-[#1b2231]">
-            Products
-          </h1>
-          <p className="text-[13.5px] text-[#596476]">
-            Maintain your catalog with exact 2-decimal fiat pricing.
+          <h1 className="page-title">Products</h1>
+          <p className="mt-0.5 text-[13.5px] text-[#596476]">
+            Manage your catalog items and pricing.
           </p>
         </div>
         <button
@@ -47,24 +45,23 @@ export function ProductsView({
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <Search className="h-4 w-4 text-[#596476] absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="relative flex-1 sm:max-w-sm">
+          <Search className="h-4 w-4 text-[#596476] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
-            className="input pl-9"
+            className="input pl-10"
             placeholder="Search products…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <label className="flex items-center gap-2 text-xs font-medium text-[#596476]">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-          />
-          Show deactivated
-        </label>
+        <CheckboxField
+          inline
+          checked={showArchived}
+          onChange={setShowArchived}
+        >
+          Show inactive
+        </CheckboxField>
       </div>
 
       <section className="panel overflow-hidden">
@@ -84,9 +81,9 @@ export function ProductsView({
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#e4e2df] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
+          <div className="table-shell">
+            <table>
+              <thead className="border-b border-[#dfddd8] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
                 <tr>
                   <th className="px-5 py-2.5">Product</th>
                   <th className="px-4 py-2.5">Price</th>
@@ -97,26 +94,23 @@ export function ProductsView({
               <tbody className="divide-y divide-[#efede9]">
                 {visible.map((p) => (
                   <tr key={p.id}>
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3.5">
                       <div className="font-semibold text-[#1b2231]">
                         {p.name}
                       </div>
                       {p.description && (
-                        <div className="text-xs text-[#596476] truncate max-w-md">
+                        <div className="text-xs text-[#596476] truncate max-w-md mt-0.5">
                           {p.description}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-[#1b2231]">
+                    <td className="px-4 py-3.5 font-semibold text-[#1b2231] whitespace-nowrap">
                       {fmtFiat(p.price, p.currency)}
                     </td>
-                    <td className="px-4 py-3">
-                      <StatusPill status={p.is_active ? "paid" : "cancelled"} />
-                      <span className="sr-only">
-                        {p.is_active ? "Active" : "Inactive"}
-                      </span>
+                    <td className="px-4 py-3.5">
+                      <StatusPill status={p.is_active ? "active" : "inactive"} />
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-5 py-3.5 text-right">
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -135,6 +129,7 @@ export function ProductsView({
       </section>
 
       <ProductModal
+        key={editing === "new" ? "new" : editing?.id ?? "closed"}
         product={editing}
         defaultCurrency={defaultCurrency}
         onClose={() => setEditing(null)}
@@ -226,12 +221,13 @@ function ProductModal({
             placeholder="Espresso"
           />
         </label>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid sm:grid-cols-2 gap-3.5">
           <label className="field-label">
             Price
             <input
               className="input"
               required
+              inputMode="decimal"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder="1500.00"
@@ -263,26 +259,22 @@ function ProductModal({
           />
         </label>
         <label className="field-label">
-          Image URL (https:// optional)
+          Image URL (optional)
           <input
             className="input"
+            type="url"
             value={imageUrl}
             onChange={(e) => setImageUrl(e.target.value)}
-            placeholder="https://..."
+            placeholder="https://…"
           />
         </label>
         {!isNew && (
-          <label className="flex items-center gap-2 text-xs font-medium text-[#1b2231]">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-            />
+          <CheckboxField checked={isActive} onChange={setIsActive}>
             Product is active and available for new invoices
-          </label>
+          </CheckboxField>
         )}
         <Alert>{error}</Alert>
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex flex-wrap justify-end gap-2.5 pt-2">
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancel
           </button>
