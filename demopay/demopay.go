@@ -81,3 +81,33 @@ func (c *Client) Pay(address string, zatoshis uint64, memo string) (string, erro
 	}
 	return "", errors.New("zecd: no txid in response")
 }
+
+// Balance returns the spendable and unconfirmed balance (in ZEC) reported by zecd.
+func (c *Client) Balance() (spendable, unconfirmed string, err error) {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "1.0", "id": 1, "method": "getwalletinfo", "params": []any{}})
+	req, err := http.NewRequest(http.MethodPost, c.URL, bytes.NewReader(body))
+	if err != nil {
+		return "", "", err
+	}
+	req.SetBasicAuth(c.User, c.Pass)
+	req.Header.Set("Content-Type", "text/plain")
+	res, err := c.client().Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("wallet unreachable: %w", err)
+	}
+	defer res.Body.Close()
+	var out struct {
+		Result struct {
+			Balance     json.Number `json:"balance"`
+			Unconfirmed json.Number `json:"unconfirmed_balance"`
+		} `json:"result"`
+		Error *RPCError `json:"error"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		return "", "", fmt.Errorf("zecd: unexpected response (HTTP %d)", res.StatusCode)
+	}
+	if out.Error != nil {
+		return "", "", out.Error
+	}
+	return out.Result.Balance.String(), out.Result.Unconfirmed.String(), nil
+}

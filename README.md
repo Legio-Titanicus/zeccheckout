@@ -99,6 +99,10 @@ python3 scripts/e2e.py                                                    # live
 ```
 Covered: JWT/refresh rotation and reuse detection, password policy, CSRF/Origin, roles and merchant isolation, pricing and round-up, invoice state machine (partial, over, replay, reorg, late payment), idempotent invoice creation, API keys, webhook signing/retry/SSRF, Telegram link codes, migrations. Verified live on testnet: real shielded payments detected, confirmed and reconciled (`scripts/e2e.py`, browser run through nginx).
 
+## AI agents: MCP server
+
+`/app/mcp` lets an LLM agent (Claude Code, Claude Desktop, …) read a checkout, **pay it in ZEC from its own local testnet wallet** under a locally enforced spending policy (testnet only, per-payment and daily limits, mandatory `max_amount_zec`, trusted gateway only, dry-run before payment, each invoice paid once) and, with an API key, create and manage invoices. It runs on the agent's machine, so no spending key ever touches the gateway. See [`docs/MCP.md`](docs/MCP.md); verified by `scripts/e2e_mcp.py`.
+
 ## Hackathon disclosures (Zcash Build Weekend)
 
 **Network:** Zcash **testnet** (TAZ). Mainnet is a configuration switch but was not tested. No real funds are involved.
