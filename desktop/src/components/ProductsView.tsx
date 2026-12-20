@@ -1,10 +1,19 @@
 import { useState } from "react";
-import { Package, Plus, Search, Pencil } from "lucide-react";
-import { CURRENCIES, fmtFiat, validPrice } from "@/lib/format";
+import { Plus } from "lucide-react";
+import { fmtFiat, validPrice } from "@/lib/format";
 import { desktopApi } from "@/lib/tauri";
 import type { Product } from "@/lib/types";
-import { Alert, CheckboxField, EmptyState, Modal, StatusPill } from "./ui";
+import {
+  Alert,
+  Confirm,
+  Currency,
+  Empty,
+  PageHeader,
+  Status,
+  Submit,
+} from "./ui";
 
+// Mirrors web/app/products/* layout exactly
 export function ProductsView({
   products,
   defaultCurrency,
@@ -15,184 +24,167 @@ export function ProductsView({
   onRefresh: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
+  const [filter, setFilter] = useState("active");
   const [editing, setEditing] = useState<Product | "new" | null>(null);
+
+  if (editing) {
+    return (
+      <ProductEditor
+        product={editing === "new" ? null : editing}
+        defaultCurrency={defaultCurrency}
+        onBack={() => setEditing(null)}
+        onSaved={async () => {
+          setEditing(null);
+          await onRefresh();
+        }}
+      />
+    );
+  }
 
   const visible = products.filter((p) => {
     const matchText =
       !query.trim() ||
       p.name.toLowerCase().includes(query.trim().toLowerCase());
-    const matchActive = showArchived ? true : p.is_active;
-    return matchText && matchActive;
+    const matchState =
+      filter === "all"
+        ? true
+        : filter === "active"
+          ? p.is_active
+          : !p.is_active;
+    return matchText && matchState;
   });
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="page-title">Products</h1>
-          <p className="mt-0.5 text-[13.5px] text-[#596476]">
-            Manage your catalog items and pricing.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setEditing("new")}
-        >
-          <Plus className="h-4 w-4" />
+    <>
+      <PageHeader title="Products">
+        <button type="button" className="btn" onClick={() => setEditing("new")}>
+          <Plus />
           Add product
         </button>
-      </div>
+      </PageHeader>
 
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="relative flex-1 sm:max-w-sm">
-          <Search className="h-4 w-4 text-[#596476] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            className="input pl-10"
-            placeholder="Search products…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+      <section className="panel">
+        <div className="toolbar">
+          <div className="toolbar-search">
+            <input
+              type="search"
+              placeholder="Search products…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <select
+            aria-label="Filter products"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="all">All products</option>
+          </select>
         </div>
-        <CheckboxField
-          inline
-          checked={showArchived}
-          onChange={setShowArchived}
-        >
-          Show inactive
-        </CheckboxField>
-      </div>
 
-      <section className="panel overflow-hidden">
-        {visible.length === 0 ? (
-          <EmptyState
-            icon={<Package className="h-5 w-5" />}
-            title="No products found"
-            description="Add catalog items so creating invoices takes seconds."
-            action={
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setEditing("new")}
-              >
-                Add first product
-              </button>
-            }
-          />
-        ) : (
-          <div className="table-shell">
+        {visible.length ? (
+          <div className="records">
             <table>
-              <thead className="border-b border-[#dfddd8] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
+              <thead>
                 <tr>
-                  <th className="px-5 py-2.5">Product</th>
-                  <th className="px-4 py-2.5">Price</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-5 py-2.5 text-right">Actions</th>
+                  <th>Name</th>
+                  <th>Price</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#efede9]">
+              <tbody>
                 {visible.map((p) => (
                   <tr key={p.id}>
-                    <td className="px-5 py-3.5">
-                      <div className="font-semibold text-[#1b2231]">
-                        {p.name}
-                      </div>
-                      {p.description && (
-                        <div className="text-xs text-[#596476] truncate max-w-md mt-0.5">
-                          {p.description}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold text-[#1b2231] whitespace-nowrap">
-                      {fmtFiat(p.price, p.currency)}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <StatusPill status={p.is_active ? "active" : "inactive"} />
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td>
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
+                        className="table-link"
                         onClick={() => setEditing(p)}
                       >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
+                        {p.name}
                       </button>
+                      {p.description && <small>{p.description}</small>}
+                    </td>
+                    <td>
+                      <b>{fmtFiat(p.price, p.currency)}</b>
+                    </td>
+                    <td>
+                      <Status status={p.is_active ? "active" : "inactive"} />
+                    </td>
+                    <td>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="row-link"
+                          onClick={() => setEditing(p)}
+                        >
+                          Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        ) : (
+          <Empty>No products found.</Empty>
         )}
       </section>
-
-      <ProductModal
-        key={editing === "new" ? "new" : editing?.id ?? "closed"}
-        product={editing}
-        defaultCurrency={defaultCurrency}
-        onClose={() => setEditing(null)}
-        onSaved={async () => {
-          setEditing(null);
-          await onRefresh();
-        }}
-      />
-    </div>
+    </>
   );
 }
 
-function ProductModal({
+function ProductEditor({
   product,
   defaultCurrency,
-  onClose,
+  onBack,
   onSaved,
 }: {
-  product: Product | "new" | null;
+  product: Product | null;
   defaultCurrency: string;
-  onClose: () => void;
+  onBack: () => void;
   onSaved: () => void;
 }) {
-  const isNew = product === "new";
-  const initial = product && product !== "new" ? product : null;
-  const [name, setName] = useState(initial?.name ?? "");
-  const [description, setDescription] = useState(initial?.description ?? "");
-  const [price, setPrice] = useState(initial?.price ?? "");
+  const [name, setName] = useState(product?.name ?? "");
+  const [price, setPrice] = useState(product?.price ?? "");
   const [currency, setCurrency] = useState(
-    initial?.currency ?? defaultCurrency ?? "KZT",
+    product?.currency ?? defaultCurrency ?? "KZT",
   );
-  const [imageUrl, setImageUrl] = useState(initial?.image_url ?? "");
-  const [isActive, setIsActive] = useState(initial?.is_active ?? true);
+  const [description, setDescription] = useState(product?.description ?? "");
+  const [imageUrl, setImageUrl] = useState(product?.image_url ?? "");
+  const [isActive, setIsActive] = useState(product?.is_active ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  if (!product) return null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     if (!validPrice(price)) {
-      setError("Enter a positive price with up to 2 decimal places.");
+      setError("Enter a positive price with up to two decimals.");
       return;
     }
     setBusy(true);
     try {
-      if (isNew) {
-        await desktopApi.createProduct({
-          name,
-          description,
-          price,
-          currency,
-          image_url: imageUrl || undefined,
-        });
-      } else if (initial) {
-        await desktopApi.updateProduct(initial.id, {
+      if (product) {
+        await desktopApi.updateProduct(product.id, {
           name,
           description,
           price,
           currency,
           image_url: imageUrl,
           is_active: isActive,
+        });
+      } else {
+        await desktopApi.createProduct({
+          name,
+          description,
+          price,
+          currency,
+          image_url: imageUrl || undefined,
         });
       }
       onSaved();
@@ -204,16 +196,16 @@ function ProductModal({
   }
 
   return (
-    <Modal
-      open={Boolean(product)}
-      title={isNew ? "Add product" : "Edit product"}
-      onClose={onClose}
-    >
-      <form onSubmit={submit} className="space-y-4">
-        <label className="field-label">
+    <>
+      <PageHeader
+        title={product ? "Edit product" : "Add product"}
+        backLabel="Products"
+        onBack={onBack}
+      />
+      <form className="panel pad stack form-width" onSubmit={submit}>
+        <label>
           Name
           <input
-            className="input"
             required
             maxLength={255}
             value={name}
@@ -221,68 +213,66 @@ function ProductModal({
             placeholder="Espresso"
           />
         </label>
-        <div className="grid sm:grid-cols-2 gap-3.5">
-          <label className="field-label">
+        <div className="fields">
+          <label>
             Price
             <input
-              className="input"
               required
               inputMode="decimal"
               value={price}
-              onChange={(e) => setPrice(e.target.value)}
+              onChange={(e) => setPrice(e.target.value.replace(",", "."))}
               placeholder="1500.00"
             />
           </label>
-          <label className="field-label">
-            Currency
-            <select
-              className="input"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Currency value={currency} onChange={setCurrency} />
         </div>
-        <label className="field-label">
+        <label>
           Description
           <textarea
-            className="input"
-            rows={2}
+            maxLength={4000}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Optional description"
           />
         </label>
-        <label className="field-label">
-          Image URL (optional)
+        <label>
+          Image URL
           <input
-            className="input"
             type="url"
             value={imageUrl}
             onChange={(e) => setImageUrl(e.target.value)}
             placeholder="https://…"
           />
         </label>
-        {!isNew && (
-          <CheckboxField checked={isActive} onChange={setIsActive}>
-            Product is active and available for new invoices
-          </CheckboxField>
+        {product && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+            />
+            Active in catalog
+          </label>
         )}
         <Alert>{error}</Alert>
-        <div className="flex flex-wrap justify-end gap-2.5 pt-2">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" disabled={busy} className="btn btn-primary">
-            {busy ? "Saving…" : isNew ? "Create product" : "Save changes"}
-          </button>
+        <div className="actions">
+          <Submit busy={busy}>
+            {product ? "Save changes" : "Create product"}
+          </Submit>
+          {product && product.is_active && (
+            <Confirm
+              label="Deactivate"
+              action={async () => {
+                await desktopApi.deactivateProduct(product.id);
+                onSaved();
+              }}
+            >
+              Remove this product from new invoices? Existing invoices keep
+              their snapshot.
+            </Confirm>
+          )}
         </div>
       </form>
-    </Modal>
+    </>
   );
 }

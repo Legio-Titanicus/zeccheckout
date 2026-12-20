@@ -1,245 +1,193 @@
-import { useState } from "react";
-import { ShieldCheck, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { useState, useRef } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { brand } from "@/lib/format";
 import { desktopApi } from "@/lib/tauri";
 import type { Session } from "@/lib/types";
-import { Alert, Logo } from "./ui";
+import { Logo, Submit, Alert } from "./ui";
+import { Rosette } from "./Print";
+import { Receipt } from "./Preview";
+
+type Field = "name" | "email" | "password";
 
 export function AuthView({
   onAuthenticated,
 }: {
   onAuthenticated: (session: Session) => void;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("register");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [businessName, setBusinessName] = useState("");
-  const [showPw, setShowPw] = useState(false);
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const signup = mode === "register";
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [issues, setIssues] = useState<Partial<Record<Field, string>>>({});
+  const form = useRef<HTMLFormElement>(null);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  function focus(field: Field) {
+    (form.current?.elements.namedItem(field) as HTMLInputElement)?.focus();
+  }
+
+  function clear(field: Field) {
+    setIssues((prev) => ({ ...prev, [field]: undefined }));
     setError("");
+  }
+
+  async function send(data: FormData) {
+    const field = (k: string) => String(data.get(k) || "");
+    const name = field("name").trim();
+    const email = field("email").trim();
+    const password = field("password");
+    const errors: typeof issues = {};
+
+    if (signup && name.length < 2) errors.name = "Enter at least 2 characters.";
+    if (!email || !email.includes("@")) errors.email = "Enter a valid email address.";
+    if (!password) errors.password = "Enter your password.";
+    else if (signup && (password.length < 10 || password.length > 128))
+      errors.password = "Use 10 to 128 characters.";
+
+    setIssues(errors);
+    setError("");
+    const first = Object.keys(errors)[0] as Field | undefined;
+    if (first) {
+      focus(first);
+      return;
+    }
+
     setBusy(true);
     try {
-      const session =
-        mode === "register"
-          ? await desktopApi.register({
-              email,
-              password,
-              name,
-              business_name: businessName,
-            })
-          : await desktopApi.login({ email, password });
+      const session = signup
+        ? await desktopApi.register({
+            name,
+            email,
+            password,
+            business_name: name,
+          })
+        : await desktopApi.login({ email, password });
       onAuthenticated(session);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   }
 
+  function hint(field: Field) {
+    return issues[field] ? (
+      <small role="alert" className="field-error" id={field + "-error"}>
+        {issues[field]}
+      </small>
+    ) : null;
+  }
+
+  function props(field: Field) {
+    return {
+      name: field,
+      required: true,
+      onChange: () => clear(field),
+      "aria-invalid": Boolean(issues[field]),
+      "aria-describedby": issues[field] ? field + "-error" : undefined,
+    };
+  }
+
   return (
-    <div className="min-h-screen grid lg:grid-cols-[1.05fr_0.95fr] bg-[#f8f6f2]">
-      <section className="hidden lg:flex flex-col justify-between bg-[#131b29] text-white p-10 xl:p-14 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full opacity-20 blur-3xl"
-          style={{ background: "#efadbb" }}
-        />
-        <div className="relative flex items-center justify-between">
-          <Logo />
+    <main className="auth access-page">
+      <section className="cover">
+        <Logo />
+        <div className="entry-visual">
+          <Rosette id="entry-orbit" />
+          <Receipt />
         </div>
-
-        <div className="relative max-w-md space-y-6">
-          <h1 className="font-head text-4xl font-bold leading-[1.12] tracking-tight text-white">
-            Shielded Zcash checkout, straight to your wallet.
-          </h1>
-          <p className="text-[15px] leading-relaxed text-[#c1c9d7]">
-            Price goods in your local currency and receive private ZEC payments
-            using a view-only viewing key. Spending keys and seed phrases are
-            never requested or stored.
-          </p>
-
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-sm space-y-3">
-            <div className="flex items-center justify-between text-xs text-[#c1c9d7]">
-              <span className="font-semibold uppercase tracking-wider">
-                Sample Receipt
-              </span>
-              <span className="rounded-full bg-[#def5e9]/15 px-2.5 py-0.5 text-[#7fe0b2] font-semibold">
-                Paid
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-4 border-t border-white/10 pt-3">
-              <div>
-                <div className="text-sm font-medium text-white">
-                  Single-Origin Pour Over × 2
-                </div>
-                <div className="text-xs text-[#9aa5b8]">
-                  Unique private receiving address
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="font-head text-lg font-bold text-white">
-                  3,000.00 KZT
-                </div>
-                <div className="text-xs text-[#efadbb]">0.13333334 ZEC</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative flex items-center gap-2.5 text-xs text-[#9aa5b8]">
-          <ShieldCheck className="h-4 w-4 text-[#efadbb] shrink-0" />
-          <span>Non-custodial merchant payments</span>
-        </div>
+        <h2>
+          Invoice in your currency.
+          <br />
+          <em>Get paid in Zcash.</em>
+        </h2>
       </section>
-
-      <main className="flex items-center justify-center p-5 sm:p-8 lg:p-10">
-        <div className="w-full max-w-[420px] space-y-6">
-          <div className="flex items-center justify-between lg:hidden">
-            <Logo light />
-          </div>
-
-          <div className="space-y-1.5">
-            <h2 className="font-head text-2xl font-bold text-[#1b2231]">
-              {mode === "register"
-                ? "Create merchant workspace"
-                : "Sign in to Tally"}
-            </h2>
-            <p className="text-[13.5px] text-[#596476]">
-              {mode === "register"
-                ? "Set up your account to create invoices and manage your catalog."
-                : "Enter your email and password to access your workspace."}
+      <div className="auth-body">
+        <Logo lightBackground />
+        <form
+          className="stack"
+          ref={form}
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(new FormData(e.currentTarget));
+          }}
+        >
+          <header>
+            <h1>{signup ? "Create your account" : "Welcome back"}</h1>
+            <p>
+              {signup
+                ? "Already have an account?"
+                : "New to " + brand.name + "?"}{" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  setMode(signup ? "login" : "register");
+                  setIssues({});
+                  setError("");
+                }}
+              >
+                {signup ? "Sign in" : "Create an account"}
+              </button>
             </p>
-          </div>
-
-          <div className="panel p-5 sm:p-6 space-y-5">
-            <div className="grid grid-cols-2 rounded-xl bg-[#f2efe9] p-1 gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("register");
-                  setError("");
-                }}
-                className={`min-h-[36px] rounded-lg text-[13px] font-semibold transition ${
-                  mode === "register"
-                    ? "bg-white text-[#1b2231] shadow-sm"
-                    : "text-[#596476] hover:text-[#1b2231]"
-                }`}
-              >
-                Create account
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setError("");
-                }}
-                className={`min-h-[36px] rounded-lg text-[13px] font-semibold transition ${
-                  mode === "login"
-                    ? "bg-white text-[#1b2231] shadow-sm"
-                    : "text-[#596476] hover:text-[#1b2231]"
-                }`}
-              >
-                Sign in
-              </button>
-            </div>
-
-            <form onSubmit={submit} className="space-y-4">
-              {mode === "register" && (
-                <div className="grid sm:grid-cols-2 gap-3.5">
-                  <label className="field-label">
-                    Your name
-                    <input
-                      className="input"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Alice"
-                      autoComplete="name"
-                    />
-                  </label>
-                  <label className="field-label">
-                    Business name
-                    <input
-                      className="input"
-                      required
-                      value={businessName}
-                      onChange={(e) => setBusinessName(e.target.value)}
-                      placeholder="Almaty Coffee"
-                    />
-                  </label>
-                </div>
-              )}
-
-              <label className="field-label">
-                Email address
+          </header>
+          {signup && (
+            <label>
+              Your name
+              <input
+                {...props("name")}
+                autoComplete="name"
+                minLength={2}
+                maxLength={80}
+                placeholder="Full name"
+              />
+              {hint("name")}
+            </label>
+          )}
+          <label>
+            Email
+            <input
+              {...props("email")}
+              type="email"
+              spellCheck={false}
+              autoComplete="email"
+              autoCapitalize="none"
+              placeholder="you@company.com"
+              maxLength={254}
+            />
+            {hint("email")}
+          </label>
+          <div>
+            <div className="password">
+              <label>
+                Password
                 <input
-                  className="input"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="merchant@example.com"
-                  autoComplete="email"
-                  spellCheck={false}
+                  {...props("password")}
+                  type={show ? "text" : "password"}
+                  autoComplete={signup ? "new-password" : "current-password"}
+                  placeholder={
+                    signup ? "At least 10 characters" : "Your password"
+                  }
                 />
               </label>
-
-              <label className="field-label">
-                Password
-                <div className="relative">
-                  <input
-                    className="input pr-11"
-                    type={showPw ? "text" : "password"}
-                    required
-                    minLength={mode === "register" ? 10 : 1}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      mode === "register" ? "At least 10 characters" : "••••••••••"
-                    }
-                    autoComplete={
-                      mode === "register" ? "new-password" : "current-password"
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPw(!showPw)}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#596476] hover:bg-[#f2efe9] hover:text-[#1b2231]"
-                    aria-label={showPw ? "Hide password" : "Show password"}
-                  >
-                    {showPw ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </label>
-
-              <Alert>{error}</Alert>
-
               <button
-                type="submit"
-                disabled={busy}
-                className="btn btn-primary w-full"
+                className="icon"
+                type="button"
+                aria-label={show ? "Hide password" : "Show password"}
+                onClick={() => setShow(!show)}
               >
-                <span>
-                  {busy
-                    ? "Please wait…"
-                    : mode === "register"
-                      ? "Create workspace"
-                      : "Sign in"}
-                </span>
-                <ArrowRight className="h-4 w-4" />
+                {show ? <EyeOff /> : <Eye />}
               </button>
-            </form>
+            </div>
+            {hint("password")}
           </div>
-        </div>
-      </main>
-    </div>
+          <Alert>{error}</Alert>
+          <Submit busy={busy} className="primary-submit">
+            {signup ? "Create account" : "Sign in"}
+          </Submit>
+        </form>
+      </div>
+    </main>
   );
 }

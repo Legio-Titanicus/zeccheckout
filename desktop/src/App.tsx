@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard,
-  LogOut,
   Package,
   ReceiptText,
   Settings,
+  Store,
 } from "lucide-react";
 import { desktopApi, isTauri } from "./lib/tauri";
 import type {
@@ -51,11 +51,13 @@ export default function App() {
   const [checkoutToken, setCheckoutToken] = useState<string | null>(null);
 
   const [merchant, setMerchant] = useState<Merchant | null>(null);
+  const [role, setRole] = useState<string>("owner");
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const accountMenu = useRef<HTMLDetailsElement>(null);
 
   const loadWorkspace = useCallback(async () => {
     if (!isTauri) return;
@@ -69,6 +71,7 @@ export default function App() {
     ]);
     setConfig(cfg);
     setMerchant(mRes.merchant);
+    setRole(mRes.role || "owner");
     setSummary(dashRes.summary);
     setWallet(dashRes.wallet);
     setProducts(prodRes.items);
@@ -95,6 +98,29 @@ export default function App() {
       .finally(() => setBooting(false));
   }, [loadWorkspace]);
 
+  useEffect(() => {
+    const menu = accountMenu.current;
+    if (!menu) return;
+    menu.open = false;
+    function close(e: Event) {
+      if (menu && !menu.contains(e.target as Node)) menu.open = false;
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && menu?.open) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("focusin", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("focusin", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [tab, session]);
+
   async function handleLogout() {
     await desktopApi.logout().catch(() => {});
     setSession(null);
@@ -110,13 +136,16 @@ export default function App() {
   function navigate(target: Tab, sub?: string) {
     setTab(target);
     if (sub) setSettingsSub(sub);
-    if (target !== "invoices") setSelectedInvoiceId(null);
+    if (target !== "invoices") {
+      setSelectedInvoiceId(null);
+      setAutoCreateInvoice(false);
+    }
   }
 
   if (booting) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f8f6f2] text-sm text-[#596476]">
-        Loading Tally…
+      <div className="center-stage">
+        <div className="skeleton" style={{ width: 280 }} aria-label="Loading…" />
       </div>
     );
   }
@@ -139,60 +168,72 @@ export default function App() {
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#f8f6f2]">
-      <header className="sticky top-0 z-30 bg-[#131b29] text-white border-b border-white/10 no-print">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 min-h-[60px] flex flex-wrap items-center justify-between gap-3 py-2">
-          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-            <button
-              type="button"
-              onClick={() => navigate("dashboard")}
-              className="flex items-center shrink-0"
-            >
-              <Logo />
-            </button>
-            <nav className="flex items-center gap-1" aria-label="Workspace">
-              {navItems.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => navigate(id)}
-                  className={`inline-flex items-center gap-2 rounded-lg px-2.5 sm:px-3 min-h-[36px] text-[13px] font-medium transition ${
-                    tab === id
-                      ? "bg-white/14 text-white"
-                      : "text-[#c1c9d7] hover:bg-white/[0.07] hover:text-white"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="hidden sm:inline">{label}</span>
-                </button>
-              ))}
-            </nav>
-          </div>
+  const businessName =
+    merchant?.name ?? session.workspaces[0]?.merchant_name ?? "Workspace";
 
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="hidden md:flex flex-col text-right leading-tight max-w-[200px]">
-              <span className="text-xs font-semibold text-white truncate">
-                {merchant?.name ?? session.workspaces[0]?.merchant_name}
-              </span>
-              <span className="text-[11px] text-[#9aa5b8] truncate">
-                {session.user.email}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#c1c9d7] hover:bg-white/10 hover:text-white"
-              title="Sign out"
-              aria-label="Sign out"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+  return (
+    <div className="shell">
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
+      <header className="desk-bar no-print">
+        <div className="desk-inner">
+          <button
+            type="button"
+            className="logo"
+            onClick={() => navigate("dashboard")}
+            aria-label="Tally overview"
+          >
+            <Logo />
+          </button>
+          <nav aria-label="Workspace">
+            {navItems.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={tab === id ? "page" : undefined}
+                onClick={() => navigate(id)}
+              >
+                <Icon />
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="account">
+            <details ref={accountMenu}>
+              <summary aria-label="Account menu">
+                <span className="avatar">
+                  {(session.user.name || session.user.email)
+                    .slice(0, 1)
+                    .toUpperCase()}
+                </span>
+              </summary>
+              <div className="profile">
+                <b>{session.user.name}</b>
+                <small>
+                  {session.user.email} · {role}
+                </small>
+                <button
+                  type="button"
+                  onClick={() => navigate("settings", "business")}
+                >
+                  <Store />
+                  {businessName}
+                </button>
+                <button
+                  type="button"
+                  className="signout"
+                  onClick={handleLogout}
+                >
+                  Sign out
+                </button>
+              </div>
+            </details>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 py-6 sm:py-8">
+      <main id="content" className="content stack">
         {tab === "dashboard" && (
           <DashboardView
             summary={summary}
@@ -205,6 +246,7 @@ export default function App() {
               setTab("invoices");
             }}
             onOpenInvoice={(id) => {
+              setAutoCreateInvoice(false);
               setSelectedInvoiceId(id);
               setTab("invoices");
             }}
@@ -214,8 +256,10 @@ export default function App() {
 
         {tab === "invoices" && (
           <InvoicesView
+            merchantName={businessName}
             invoices={invoices}
             products={products}
+            wallet={wallet}
             defaultCurrency={merchant?.default_currency ?? "KZT"}
             selectedId={selectedInvoiceId}
             onSelect={setSelectedInvoiceId}
@@ -223,6 +267,7 @@ export default function App() {
             onOpenCheckout={(tok) => setCheckoutToken(tok)}
             autoCreate={autoCreateInvoice}
             onClearAutoCreate={() => setAutoCreateInvoice(false)}
+            onGoWallet={() => navigate("settings", "wallet")}
           />
         )}
 

@@ -1,19 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  Activity,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  Globe,
-  KeyRound,
-  Send,
-  ShieldCheck,
-  Store,
-  Wallet as WalletIcon,
-  Webhook as WebhookIcon,
-  XCircle,
-} from "lucide-react";
-import { CURRENCIES } from "@/lib/format";
+import { Eye, EyeOff, KeyRound, ShieldCheck, Webhook } from "lucide-react";
+import { fmtDate } from "@/lib/format";
 import { desktopApi } from "@/lib/tauri";
 import type {
   ApiKey,
@@ -23,11 +10,31 @@ import type {
   TelegramLink,
   TelegramStatus,
   Wallet,
-  Webhook,
+  Webhook as WebhookType,
 } from "@/lib/types";
-import { Alert, CheckboxField, CopyField, StatusPill } from "./ui";
+import {
+  Alert,
+  Confirm,
+  CopyButton,
+  Currency,
+  Modal,
+  PageHeader,
+  Submit,
+} from "./ui";
+import { WalletState } from "./WalletState";
 
-type SubTab = "wallet" | "business" | "integrations" | "connection";
+type SubTab = "wallet" | "business" | "integrations" | "server";
+
+const WEBHOOK_EVENTS = [
+  "detected",
+  "confirming",
+  "paid",
+  "underpaid",
+  "overpaid",
+  "expired",
+  "cancelled",
+  "review_required",
+].map((s) => "invoice." + s);
 
 export function SettingsView({
   initialSub,
@@ -45,7 +52,7 @@ export function SettingsView({
   const [sub, setSub] = useState<SubTab>(
     initialSub === "business" ||
       initialSub === "integrations" ||
-      initialSub === "connection"
+      initialSub === "server"
       ? initialSub
       : "wallet",
   );
@@ -55,44 +62,45 @@ export function SettingsView({
       initialSub === "wallet" ||
       initialSub === "business" ||
       initialSub === "integrations" ||
-      initialSub === "connection"
+      initialSub === "server"
     ) {
       setSub(initialSub);
     }
   }, [initialSub]);
 
-  const tabs: { id: SubTab; label: string; icon: typeof WalletIcon }[] = [
-    { id: "wallet", label: "Wallet", icon: WalletIcon },
-    { id: "business", label: "Business", icon: Store },
-    { id: "integrations", label: "API & Webhooks", icon: KeyRound },
-    { id: "connection", label: "Preferences", icon: Globe },
-  ];
-
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="page-title">Settings</h1>
-        <p className="mt-0.5 text-[13.5px] text-[#596476]">
-          Manage your viewing key, workspace profile, API keys, and payment
-          preferences.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2 border-b border-[#dfddd8] pb-3.5">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setSub(id)}
-            className={`btn btn-sm ${
-              sub === id ? "btn-primary" : "btn-secondary"
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {label}
-          </button>
-        ))}
-      </div>
+    <>
+      <PageHeader title="Settings" />
+      <nav className="tabs" aria-label="Settings">
+        <button
+          type="button"
+          aria-current={sub === "wallet" ? "page" : undefined}
+          onClick={() => setSub("wallet")}
+        >
+          Wallet
+        </button>
+        <button
+          type="button"
+          aria-current={sub === "business" ? "page" : undefined}
+          onClick={() => setSub("business")}
+        >
+          Business
+        </button>
+        <button
+          type="button"
+          aria-current={sub === "integrations" ? "page" : undefined}
+          onClick={() => setSub("integrations")}
+        >
+          Integrations
+        </button>
+        <button
+          type="button"
+          aria-current={sub === "server" ? "page" : undefined}
+          onClick={() => setSub("server")}
+        >
+          Server
+        </button>
+      </nav>
 
       {sub === "wallet" && (
         <WalletSection wallet={wallet} onRefresh={onRefresh} />
@@ -101,57 +109,43 @@ export function SettingsView({
         <BusinessSection merchant={merchant} onRefresh={onRefresh} />
       )}
       {sub === "integrations" && <IntegrationsSection />}
-      {sub === "connection" && (
-        <PreferencesSection config={config} onRefresh={onRefresh} />
+      {sub === "server" && (
+        <ServerSection config={config} onRefresh={onRefresh} />
       )}
-    </div>
+    </>
   );
 }
 
+// Mirrors web/app/settings/wallet/page.tsx
 function WalletSection({
-  wallet,
+  wallet: w,
   onRefresh,
 }: {
   wallet: Wallet | null;
   onRefresh: () => Promise<void>;
 }) {
-  const [ufvk, setUfvk] = useState("");
-  const [birthday, setBirthday] = useState("");
+  const [key, setKey] = useState("");
+  const [show, setShow] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [showKey, setShowKey] = useState(false);
+  const [birthday, setBirthday] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   async function connect(e: React.FormEvent) {
     e.preventDefault();
+    if (!consent || !key.trim()) return;
     setError("");
-    setNotice("");
     setBusy(true);
     try {
       await desktopApi.connectWallet({
-        ufvk: ufvk.trim(),
+        ufvk: key.trim(),
         consent,
         birthday_height: birthday ? Number(birthday) : undefined,
       });
-      setUfvk("");
-      setBirthday("");
+      setKey("");
       setConsent(false);
-      setNotice("Viewing key saved.");
-      await onRefresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function disconnect() {
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
-      await desktopApi.disconnectWallet();
+      setShow(false);
+      setBirthday("");
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -161,615 +155,574 @@ function WalletSection({
   }
 
   return (
-    <div className="grid lg:grid-cols-[1.2fr_0.8fr] gap-5 items-start">
-      <section className="panel p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-head text-base font-bold text-[#1b2231]">
-            View-only Zcash wallet
-          </h2>
-          {wallet && wallet.status !== "disconnected" && (
-            <StatusPill status={wallet.status} />
-          )}
+    <div className="split">
+      <section className="panel pad stack">
+        <div className="row">
+          <span />
+          <button type="button" className="row-link" onClick={onRefresh}>
+            Refresh
+          </button>
         </div>
-
-        <Alert>{error}</Alert>
-        <Alert tone="success">{notice}</Alert>
-
-        {wallet && wallet.status !== "disconnected" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#b7e4cc] bg-[#def5e9]/45 px-4 py-3.5">
-              <div>
-                <div className="text-sm font-semibold text-[#146646]">
-                  Viewing key connected
-                </div>
-                {wallet.key_fingerprint && (
-                  <div className="text-xs text-[#146646]/80 mt-0.5">
-                    Fingerprint: <code>{wallet.key_fingerprint}</code>
-                  </div>
-                )}
-              </div>
-              <StatusPill status={wallet.status} />
+        {w && w.status !== "disconnected" ? (
+          <>
+            <WalletState wallet={w} />
+            <div className="actions">
+              <Confirm
+                label="Disconnect wallet"
+                action={async () => {
+                  await desktopApi.disconnectWallet();
+                  await onRefresh();
+                }}
+              >
+                New invoices will be unavailable until a viewing key is
+                connected again.
+              </Confirm>
             </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={disconnect}
-              className="btn btn-danger btn-sm"
-            >
-              Disconnect wallet
-            </button>
-          </div>
+          </>
         ) : (
-          <form onSubmit={connect} className="space-y-4">
-            <label className="field-label">
-              Unified Full Viewing Key (UFVK)
-              <div className="relative">
-                <input
-                  className="input pr-11 font-mono text-xs"
-                  type={showKey ? "text" : "password"}
-                  required
-                  value={ufvk}
-                  onChange={(e) => setUfvk(e.target.value)}
-                  placeholder="Paste your Unified Full Viewing Key…"
-                  spellCheck={false}
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowKey(!showKey)}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#596476] hover:bg-[#f2efe9] hover:text-[#1b2231]"
-                  aria-label={showKey ? "Hide key" : "Show key"}
-                >
-                  {showKey ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-            </label>
-            <label className="field-label">
-              Wallet start height (optional)
+          <form className="stack" onSubmit={connect}>
+            <h2>Connect a viewing key</h2>
+            <label htmlFor="ufvk">Unified Full Viewing Key (UFVK)</label>
+            <div className="secret-input">
               <input
-                className="input"
+                type={show ? "text" : "password"}
+                id="ufvk"
+                maxLength={4096}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                placeholder="Paste your viewing key…"
+                spellCheck={false}
+                autoCapitalize="none"
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                className="icon"
+                aria-label={show ? "Hide key" : "Reveal key"}
+                onClick={() => setShow(!show)}
+              >
+                {show ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+            <label>
+              Birthday height (optional)
+              <input
                 type="number"
                 min={0}
+                max={4294967295}
                 value={birthday}
                 onChange={(e) => setBirthday(e.target.value)}
-                placeholder="Block height when the wallet was created"
+                placeholder="Wallet creation block"
               />
-              <span className="field-hint">
-                Leave blank to scan from recent blocks.
-              </span>
+              <small>
+                Scanning starts here. A later block can skip older payments.
+              </small>
             </label>
-            <CheckboxField checked={consent} onChange={setConsent} required>
-              I understand that a viewing key reveals incoming payment activity
-              and cannot authorize spending.
-            </CheckboxField>
-            <button
-              type="submit"
-              disabled={busy || !consent || !ufvk.trim()}
-              className="btn btn-primary"
-            >
-              {busy ? "Saving…" : "Connect wallet"}
-            </button>
+            <label className="check">
+              <input
+                type="checkbox"
+                required
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              I understand that a viewing key lets the service view account
+              activity and consent to sharing it.
+            </label>
+            <Alert>{error}</Alert>
+            <Submit busy={busy} disabled={!key.trim() || !consent}>
+              Connect wallet
+            </Submit>
           </form>
         )}
       </section>
 
-      <section className="panel p-5 sm:p-6 space-y-3">
-        <div className="flex items-center gap-2 text-[#1b2231]">
-          <ShieldCheck className="h-5 w-5 text-[#146646] shrink-0" />
-          <h2 className="font-head text-base font-bold">View-only security</h2>
-        </div>
-        <p className="text-[13px] text-[#596476] leading-relaxed">
-          A Unified Full Viewing Key only lets Tally detect incoming payments.
-          It can never spend or move funds from your wallet.
+      <section className="panel pad stack">
+        <h2 className="inline">
+          <ShieldCheck />
+          View-only access
+        </h2>
+        <p>
+          A viewing key only reveals incoming payments. It cannot authorize
+          spending.
         </p>
-        <p className="text-[13px] text-[#596476] leading-relaxed">
-          Never enter a seed phrase or private spending key. Keys that grant
-          spending access are automatically rejected.
-        </p>
+        <p>Never enter a seed phrase or spending key.</p>
       </section>
     </div>
   );
 }
 
+// Mirrors web/app/settings/business/page.tsx
 function BusinessSection({
-  merchant,
+  merchant: m,
   onRefresh,
 }: {
   merchant: Merchant | null;
   onRefresh: () => Promise<void>;
 }) {
-  const [name, setName] = useState(merchant?.name ?? "");
-  const [email, setEmail] = useState(merchant?.email ?? "");
-  const [description, setDescription] = useState(merchant?.description ?? "");
-  const [currency, setCurrency] = useState(merchant?.default_currency ?? "KZT");
+  const [name, setName] = useState(m?.name ?? "");
+  const [email, setEmail] = useState(m?.email ?? "");
+  const [description, setDescription] = useState(m?.description ?? "");
+  const [cur, setCur] = useState(m?.default_currency ?? "KZT");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (!merchant) return;
-    setName(merchant.name);
-    setEmail(merchant.email);
-    setDescription(merchant.description);
-    setCurrency(merchant.default_currency);
-  }, [merchant]);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    setSaved(false);
-    setBusy(true);
-    try {
-      await desktopApi.updateMerchant({
-        name,
-        email,
-        description,
-        default_currency: currency,
-      });
-      setSaved(true);
-      await onRefresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+    if (!m) return;
+    setName(m.name);
+    setEmail(m.email);
+    setDescription(m.description);
+    setCur(m.default_currency);
+  }, [m]);
 
   return (
     <form
-      onSubmit={submit}
+      className="panel pad stack form-width"
       onChange={() => setSaved(false)}
-      className="panel p-5 sm:p-6 max-w-xl space-y-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError("");
+        setSaved(false);
+        setBusy(true);
+        try {
+          await desktopApi.updateMerchant({
+            name: name.trim(),
+            description,
+            email: email.trim(),
+            default_currency: cur,
+          });
+          setSaved(true);
+          await onRefresh();
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setBusy(false);
+        }
+      }}
     >
-      <h2 className="font-head text-base font-bold text-[#1b2231]">
-        Business profile
-      </h2>
-      <label className="field-label">
-        Business name
+      <h2>Workspace profile</h2>
+      <label>
+        Workspace name
         <input
-          className="input"
           required
+          maxLength={255}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      <label className="field-label">
+      <label>
         Contact email
         <input
-          className="input"
           type="email"
+          spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="support@example.com"
         />
       </label>
-      <label className="field-label">
+      <label>
         Description
         <textarea
-          className="input"
-          rows={3}
+          maxLength={2000}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Shown to customers on receipts"
         />
       </label>
-      <label className="field-label">
-        Default currency
-        <select
-          className="input"
-          value={currency}
-          onChange={(e) => setCurrency(e.target.value)}
-        >
-          {CURRENCIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <span className="field-hint">
-          Applies to new invoices. Existing invoices keep their original
-          amounts.
-        </span>
-      </label>
+      <Currency value={cur} onChange={setCur} />
+      <p>
+        This default applies to new invoices. Existing invoices keep their
+        original amounts.
+      </p>
       <Alert>{error}</Alert>
-      {saved && <Alert tone="success">Profile changes saved.</Alert>}
-      <button type="submit" disabled={busy} className="btn btn-primary">
-        {busy ? "Saving…" : "Save changes"}
-      </button>
+      {saved && <Alert info>Changes saved.</Alert>}
+      <Submit busy={busy}>Save changes</Submit>
     </form>
   );
 }
 
-function IntegrationsSection() {
-  const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [hooks, setHooks] = useState<Webhook[]>([]);
-  const [tg, setTg] = useState<TelegramStatus | null>(null);
-  const [tgLink, setTgLink] = useState<TelegramLink | null>(null);
-  const [keyName, setKeyName] = useState("");
-  const [hookUrl, setHookUrl] = useState("");
-  const [newSecret, setNewSecret] = useState<{
-    label: string;
-    value: string;
-  } | null>(null);
+function CreateSecretModal({
+  hook = false,
+  onCreated,
+}: {
+  hook?: boolean;
+  onCreated: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [value, setValue] = useState("");
+  const [events, setEvents] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  function close() {
+    if (busy) return;
+    setSecret("");
+    setValue("");
+    setEvents([]);
+    setError("");
+    setOpen(false);
+  }
+
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => setOpen(true)}>
+        {hook ? "Create webhook" : "Create API key"}
+      </button>
+      <Modal
+        open={open}
+        title={
+          secret
+            ? hook
+              ? "Signing secret"
+              : "Your API key"
+            : hook
+              ? "Create webhook"
+              : "Create API key"
+        }
+        onClose={close}
+      >
+        {secret ? (
+          <>
+            <p>
+              Copy and store this securely. You won’t be able to see it again.
+            </p>
+            <code className="secret">{secret}</code>
+            <CopyButton value={secret} label="Copy secret" />
+            <button type="button" className="btn" onClick={close}>
+              Done
+            </button>
+          </>
+        ) : (
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              setError("");
+              try {
+                if (hook) {
+                  const res = await desktopApi.createWebhook(value.trim(), events);
+                  setSecret(res.secret || "");
+                } else {
+                  const res = await desktopApi.createApiKey(value.trim());
+                  setSecret(res.key || "");
+                }
+                onCreated();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {hook ? (
+              <>
+                <label>
+                  Endpoint URL
+                  <input
+                    type="url"
+                    required
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    placeholder="https://example.com/payments"
+                  />
+                  <small>Use HTTPS in production.</small>
+                </label>
+                <fieldset className="choices">
+                  <legend>Events · leave empty for all</legend>
+                  {WEBHOOK_EVENTS.map((ev) => (
+                    <label className="check" key={ev}>
+                      <input
+                        type="checkbox"
+                        checked={events.includes(ev)}
+                        onChange={(e) =>
+                          setEvents(
+                            e.target.checked
+                              ? [...events, ev]
+                              : events.filter((x) => x !== ev),
+                          )
+                        }
+                      />
+                      {ev}
+                    </label>
+                  ))}
+                </fieldset>
+              </>
+            ) : (
+              <label>
+                Key name
+                <input
+                  required
+                  maxLength={100}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  placeholder="Online store"
+                />
+              </label>
+            )}
+            <Alert>{error}</Alert>
+            <Submit busy={busy}>
+              {hook ? "Create webhook" : "Create API key"}
+            </Submit>
+          </form>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+// Mirrors web/app/settings/integrations/page.tsx
+function IntegrationsSection() {
+  const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [hooks, setHooks] = useState<WebhookType[]>([]);
+  const [tg, setTg] = useState<TelegramStatus | null>(null);
+  const [link, setLink] = useState<TelegramLink | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
   async function load() {
-    const [k, w, t] = await Promise.all([
-      desktopApi.apiKeys(),
-      desktopApi.webhooks(),
+    const [k, h, t] = await Promise.all([
+      desktopApi.apiKeys().catch(() => ({ items: [], total: 0 })),
+      desktopApi.webhooks().catch(() => ({ items: [], total: 0 })),
       desktopApi.telegram().catch(() => null),
     ]);
     setKeys(k.items);
-    setHooks(w.items);
+    setHooks(h.items);
     setTg(t);
   }
 
   useEffect(() => {
-    load().catch(() => {});
+    load();
   }, []);
 
-  async function addKey(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    try {
-      const created = await desktopApi.createApiKey(keyName);
-      setKeyName("");
-      if (created.key) {
-        setNewSecret({ label: "New API key (shown once)", value: created.key });
-      }
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  async function addHook(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    try {
-      const created = await desktopApi.createWebhook(hookUrl);
-      setHookUrl("");
-      if (created.secret) {
-        setNewSecret({
-          label: "Webhook signing secret (shown once)",
-          value: created.secret,
-        });
-      }
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
   return (
-    <div className="space-y-5">
-      <Alert>{error}</Alert>
-      {newSecret && (
-        <div className="panel p-4 border-[#b7e4cc] bg-[#def5e9]/35 space-y-2">
-          <CopyField label={newSecret.label} value={newSecret.value} />
-          <button
-            type="button"
-            className="text-xs font-semibold text-[#146646] hover:underline"
-            onClick={() => setNewSecret(null)}
-          >
-            I have saved this secret — dismiss
-          </button>
+    <div className="stack integrations">
+      <section className="panel pad stack">
+        <div className="row">
+          <h2 className="inline">
+            <KeyRound />
+            API keys
+          </h2>
+          <CreateSecretModal onCreated={load} />
         </div>
-      )}
-
-      <div className="grid lg:grid-cols-2 gap-5 items-start">
-        <section className="panel p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-[#903e57]" />
-            <h2 className="font-head text-base font-bold text-[#1b2231]">
-              API keys
-            </h2>
-          </div>
-          <form onSubmit={addKey} className="flex flex-col sm:flex-row gap-2.5">
-            <input
-              className="input flex-1"
-              required
-              placeholder="Point of sale terminal"
-              value={keyName}
-              onChange={(e) => setKeyName(e.target.value)}
-            />
-            <button type="submit" className="btn btn-primary shrink-0">
-              Create key
-            </button>
-          </form>
-          <div className="divide-y divide-[#efede9] text-xs">
-            {keys.length === 0 && (
-              <p className="text-[#596476] py-3">No API keys created yet.</p>
-            )}
-            {keys.map((k) => (
-              <div
-                key={k.id}
-                className="flex items-center justify-between py-3 gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-[#1b2231] truncate">
-                    {k.name}
-                  </div>
-                  <code className="text-[#596476]">{k.key_prefix}…</code>
-                </div>
-                {k.revoked_at ? (
-                  <StatusPill status="inactive" />
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm shrink-0"
-                    onClick={() => desktopApi.revokeApiKey(k.id).then(load)}
-                  >
-                    Revoke
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="panel p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <WebhookIcon className="h-4 w-4 text-[#903e57]" />
-            <h2 className="font-head text-base font-bold text-[#1b2231]">
-              Webhooks
-            </h2>
-          </div>
-          <form onSubmit={addHook} className="flex flex-col sm:flex-row gap-2.5">
-            <input
-              className="input flex-1"
-              type="url"
-              required
-              placeholder="https://store.example/webhooks"
-              value={hookUrl}
-              onChange={(e) => setHookUrl(e.target.value)}
-            />
-            <button type="submit" className="btn btn-primary shrink-0">
-              Add URL
-            </button>
-          </form>
-          <div className="divide-y divide-[#efede9] text-xs">
-            {hooks.length === 0 && (
-              <p className="text-[#596476] py-3">No webhooks configured.</p>
-            )}
-            {hooks.map((w) => (
-              <div
-                key={w.id}
-                className="flex items-center justify-between py-3 gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-[#1b2231] truncate">
-                    {w.url}
-                  </div>
-                  <div className="text-[#596476] mt-0.5 truncate">
-                    {w.subscribed_events.join(", ")}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm shrink-0"
-                  onClick={() => desktopApi.deleteWebhook(w.id).then(load)}
-                >
-                  Delete
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <section className="panel p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Send className="h-4 w-4 text-[#903e57]" />
-            <h2 className="font-head text-base font-bold text-[#1b2231]">
-              Telegram notifications
-            </h2>
-          </div>
-          {tg && (
-            <StatusPill status={tg.enabled ? "active" : "inactive"} />
-          )}
-        </div>
-        {!tg ? (
-          <p className="text-xs text-[#596476]">
-            Telegram status unavailable.
-          </p>
-        ) : !tg.enabled ? (
-          <p className="text-xs text-[#596476]">
-            Telegram bot notifications are not enabled on this server.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-[13px] text-[#596476]">
-              Linked chats: <strong className="text-[#1b2231]">{tg.linked_chats}</strong>
-              {tg.bot_username ? ` · @${tg.bot_username}` : ""}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={async () => {
-                  setError("");
-                  try {
-                    setTgLink(await desktopApi.linkTelegram());
-                    await load();
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : String(err));
-                  }
+        <p>Send credentials only from your server.</p>
+        <code className="secret">Authorization: Bearer &lt;API_KEY&gt;</code>
+        {keys.map((k) => (
+          <div key={k.id} className="entry row">
+            <div>
+              <b>{k.name}</b> · {k.revoked_at ? "Revoked" : "Active"}
+              <small>
+                {k.key_prefix}… · Created {fmtDate(k.created_at, true)} · Last
+                used {fmtDate(k.last_used_at, true)}
+              </small>
+            </div>
+            {!k.revoked_at && (
+              <Confirm
+                label="Revoke"
+                action={async () => {
+                  await desktopApi.revokeApiKey(k.id);
+                  await load();
                 }}
               >
-                Link a chat
-              </button>
-              {tg.linked_chats > 0 && (
+                Requests using {k.name} will stop working.
+              </Confirm>
+            )}
+          </div>
+        ))}
+      </section>
+
+      <section className="panel pad stack">
+        <div className="row">
+          <h2 className="inline">
+            <Webhook />
+            Webhooks
+          </h2>
+          <CreateSecretModal hook onCreated={load} />
+        </div>
+        <p>Notify your server when invoice status changes.</p>
+        {hooks.map((h) => (
+          <div key={h.id} className="entry row">
+            <div>
+              <b>{h.url}</b> · {h.is_active ? "Active" : "Inactive"}
+              <small>
+                {h.subscribed_events?.join(", ") || "All events"} ·{" "}
+                {fmtDate(h.created_at, true)}
+              </small>
+            </div>
+            <Confirm
+              label="Delete"
+              action={async () => {
+                await desktopApi.deleteWebhook(h.id);
+                await load();
+              }}
+            >
+              Stop event delivery to this endpoint?
+            </Confirm>
+          </div>
+        ))}
+      </section>
+
+      <section className="panel pad stack">
+        <h2 className="inline">Telegram</h2>
+        {tg &&
+          (tg.enabled ? (
+            <>
+              <p>{tg.linked_chats} linked chats</p>
+              <div className="actions">
                 <button
                   type="button"
-                  className="btn btn-danger btn-sm"
+                  className="btn"
+                  disabled={busy}
                   onClick={async () => {
+                    setBusy(true);
                     setError("");
                     try {
-                      await desktopApi.unlinkTelegram();
-                      setTgLink(null);
-                      await load();
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : String(err));
+                      setLink(await desktopApi.linkTelegram());
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setBusy(false);
                     }
                   }}
                 >
-                  Unlink chats
+                  Link Telegram
                 </button>
-              )}
-            </div>
-            {tgLink && (
-              <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-4 space-y-2.5">
-                <CopyField label="One-time link code" value={tgLink.code} />
-                {tgLink.deep_link && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => desktopApi.openExternal(tgLink.deep_link)}
+                {tg.linked_chats > 0 && (
+                  <Confirm
+                    label="Unlink all"
+                    action={async () => {
+                      await desktopApi.unlinkTelegram();
+                      setLink(null);
+                      await load();
+                    }}
                   >
-                    Open @{tgLink.bot_username || "bot"} in Telegram
-                  </button>
+                    Disconnect every Telegram chat from this business.
+                  </Confirm>
                 )}
               </div>
-            )}
-          </div>
-        )}
+              <Modal
+                open={Boolean(link)}
+                title="Link Telegram"
+                onClose={() => {
+                  setLink(null);
+                  load();
+                }}
+              >
+                {link && (
+                  <>
+                    <code className="secret">{link.code}</code>
+                    <p>Expires {fmtDate(link.expires_at, true)}</p>
+                    <CopyButton value={link.code} label="Copy code" />
+                    {link.deep_link.startsWith("https://t.me/") && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => desktopApi.openExternal(link.deep_link)}
+                      >
+                        Open bot
+                      </button>
+                    )}
+                  </>
+                )}
+              </Modal>
+            </>
+          ) : (
+            <p>Telegram integration is not enabled on this server.</p>
+          ))}
+        <Alert>{error}</Alert>
       </section>
     </div>
   );
 }
 
-function PreferencesSection({
+function ServerSection({
   config,
   onRefresh,
 }: {
   config: AppConfig;
   onRefresh: () => Promise<void>;
 }) {
-  const [form, setForm] = useState<AppConfig>(config);
+  const [url, setUrl] = useState(config.gateway_url);
   const [probes, setProbes] = useState<ServiceProbe[]>([]);
-  const [probing, setProbing] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    setForm(config);
-  }, [config]);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setSaved(false);
-    setError("");
-    try {
-      await desktopApi.saveConfig(form);
-      setSaved(true);
-      await onRefresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function checkConnection() {
-    setProbing(true);
-    setError("");
-    try {
-      setProbes(await desktopApi.probeBackend());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setProbing(false);
-    }
-  }
+    setUrl(config.gateway_url);
+  }, [config.gateway_url]);
 
   return (
-    <div className="grid lg:grid-cols-2 gap-5 items-start">
+    <div className="split">
       <form
-        onSubmit={save}
-        onChange={() => setSaved(false)}
-        className="panel p-5 sm:p-6 space-y-4"
+        className="panel pad stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setSaved(false);
+          setError("");
+          try {
+            await desktopApi.saveConfig({ ...config, gateway_url: url });
+            setSaved(true);
+            await onRefresh();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : String(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
       >
-        <h2 className="font-head text-base font-bold text-[#1b2231]">
-          Payment gateway
-        </h2>
-        <label className="field-label">
+        <h2>Server endpoint</h2>
+        <label>
           Server URL
           <input
-            className="input"
             type="url"
             required
-            value={form.gateway_url}
-            onChange={(e) =>
-              setForm({ ...form, gateway_url: e.target.value })
-            }
+            value={url}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setSaved(false);
+            }}
             placeholder="https://89-169-152-151.sslip.io/api/v1"
           />
-          <span className="field-hint">
+          <small>
             Accounts, invoices, products, and wallet status sync with this
             server.
-          </span>
+          </small>
         </label>
         <Alert>{error}</Alert>
-        {saved && <Alert tone="success">Server settings saved.</Alert>}
-        <button type="submit" disabled={saving} className="btn btn-primary">
-          {saving ? "Saving…" : "Save settings"}
-        </button>
+        {saved && <Alert info>Server settings saved.</Alert>}
+        <Submit busy={busy}>Save settings</Submit>
       </form>
 
-      <section className="panel p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-head text-base font-bold text-[#1b2231]">
-            Service status
-          </h2>
+      <section className="panel pad stack">
+        <div className="row">
+          <h2>Status</h2>
           <button
             type="button"
-            disabled={probing}
-            onClick={checkConnection}
-            className="btn btn-secondary btn-sm"
+            className="btn secondary"
+            disabled={checking}
+            onClick={async () => {
+              setChecking(true);
+              try {
+                setProbes(await desktopApi.probeBackend());
+              } finally {
+                setChecking(false);
+              }
+            }}
           >
-            <Activity className="h-3.5 w-3.5" />
-            {probing ? "Checking…" : "Check status"}
+            {checking ? "Checking…" : "Check status"}
           </button>
         </div>
-        <p className="text-[13px] text-[#596476]">
-          Verify connectivity to your configured payment gateway.
-        </p>
-        {probes.length === 0 ? (
-          <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] px-4 py-5 text-center text-xs text-[#596476]">
-            Run a status check to inspect endpoint availability.
+        {probes.map((p) => (
+          <div className="entry row" key={p.name}>
+            <div>
+              <b>{p.ok ? "Reachable" : "Unavailable"}</b>
+              <small>{p.target}</small>
+            </div>
           </div>
-        ) : (
-          <div className="space-y-2">
-            {probes.map((p) => (
-              <div
-                key={p.name}
-                className="flex items-start gap-2.5 rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-3 text-xs"
-              >
-                {p.ok ? (
-                  <CheckCircle2 className="h-4 w-4 text-[#146646] shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle className="h-4 w-4 text-[#a52f48] shrink-0 mt-0.5" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-[#1b2231]">
-                    {p.ok ? "Reachable" : "Unavailable"}
-                  </div>
-                  <div className="text-[#596476] mt-0.5 break-all">
-                    {p.target}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        ))}
       </section>
     </div>
   );

@@ -1,48 +1,61 @@
 import { useEffect, useState } from "react";
+import { Plus, Printer, Trash2 } from "lucide-react";
 import {
-  ArrowLeft,
-  ExternalLink,
-  Plus,
-  Printer,
-  ReceiptText,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
-import {
-  CURRENCIES,
   amount,
+  decimal,
   fmtDate,
   fmtFiat,
+  minor,
   shortId,
   subZec,
+  validPrice,
 } from "@/lib/format";
 import { desktopApi } from "@/lib/tauri";
-import type { Invoice, InvoiceItemInput, Product } from "@/lib/types";
+import type { Invoice, InvoiceItemInput, Product, Wallet } from "@/lib/types";
 import {
   Alert,
+  Confirm,
   CopyButton,
   CopyField,
-  EmptyState,
-  Modal,
-  StatusPill,
+  Currency,
+  Empty,
+  PageHeader,
+  Status,
+  Submit,
 } from "./ui";
 
-const STATUS_TABS = [
-  { id: "", label: "All" },
-  { id: "pending", label: "Awaiting payment" },
-  { id: "detected", label: "Detected" },
-  { id: "confirming", label: "Confirming" },
-  { id: "paid", label: "Paid" },
-  { id: "underpaid", label: "Partial" },
-  { id: "overpaid", label: "Overpaid" },
-  { id: "review_required", label: "Needs review" },
-  { id: "expired", label: "Expired" },
-  { id: "cancelled", label: "Cancelled" },
-] as const;
+const STATUS_OPTIONS = [
+  "",
+  "pending",
+  "detected",
+  "confirming",
+  "paid",
+  "underpaid",
+  "overpaid",
+  "expired",
+  "cancelled",
+  "review_required",
+];
+
+type Line = {
+  key: number;
+  productId: string;
+  name: string;
+  price: string;
+  qty: string;
+};
+
+function lineTotal(line: Line) {
+  return validPrice(line.price) && /^\d+$/.test(line.qty) && +line.qty >= 1 && +line.qty <= 10000
+    ? minor(line.price) * BigInt(line.qty)
+    : 0n;
+}
 
 export function InvoicesView({
+  merchantName,
   invoices,
   products,
+  wallet,
   defaultCurrency,
   selectedId,
   onSelect,
@@ -50,9 +63,12 @@ export function InvoicesView({
   onOpenCheckout,
   autoCreate,
   onClearAutoCreate,
+  onGoWallet,
 }: {
+  merchantName: string;
   invoices: Invoice[];
   products: Product[];
+  wallet: Wallet | null;
   defaultCurrency: string;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -60,9 +76,10 @@ export function InvoicesView({
   onOpenCheckout: (token: string) => void;
   autoCreate: boolean;
   onClearAutoCreate: () => void;
+  onGoWallet: () => void;
 }) {
   const [filter, setFilter] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(autoCreate);
 
   useEffect(() => {
     if (autoCreate) {
@@ -71,16 +88,29 @@ export function InvoicesView({
     }
   }, [autoCreate, onClearAutoCreate]);
 
-  const selected = invoices.find((i) => i.id === selectedId) ?? null;
-  const visible = filter
-    ? invoices.filter((i) => i.status === filter)
-    : invoices;
+  if (creating) {
+    return (
+      <InvoiceComposer
+        merchantName={merchantName}
+        products={products}
+        wallet={wallet}
+        defaultCurrency={defaultCurrency}
+        onCancel={() => setCreating(false)}
+        onGoWallet={onGoWallet}
+        onCreated={async (inv) => {
+          setCreating(false);
+          await onRefresh();
+          onSelect(inv.id);
+        }}
+      />
+    );
+  }
 
   if (selectedId) {
     return (
       <InvoiceDetail
         invoiceId={selectedId}
-        initial={selected}
+        initial={invoices.find((i) => i.id === selectedId) ?? null}
         onBack={() => onSelect(null)}
         onRefresh={onRefresh}
         onOpenCheckout={onOpenCheckout}
@@ -88,123 +118,360 @@ export function InvoicesView({
     );
   }
 
+  const visible = filter
+    ? invoices.filter((i) => i.status === filter)
+    : invoices;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="page-title">Invoices</h1>
-          <p className="mt-0.5 text-[13.5px] text-[#596476]">
-            Create and track ZEC payment requests with locked exchange rates.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setCreating(true)}
-        >
-          <Plus className="h-4 w-4" />
+    <>
+      <PageHeader title="Invoices">
+        <button type="button" className="btn" onClick={() => setCreating(true)}>
+          <Plus />
           New invoice
         </button>
-      </div>
+      </PageHeader>
 
-      <div className="flex flex-wrap gap-1.5">
-        {STATUS_TABS.map((s) => (
-          <button
-            key={s.id || "all"}
-            type="button"
-            onClick={() => setFilter(s.id)}
-            className={`min-h-[32px] rounded-full px-3 text-xs font-semibold transition ${
-              filter === s.id
-                ? "bg-[#131b29] text-white"
-                : "bg-white border border-[#dfddd8] text-[#596476] hover:border-[#c8c4bc] hover:text-[#1b2231]"
-            }`}
+      <section className="panel">
+        <div className="toolbar">
+          <select
+            aria-label="Filter by status"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
           >
-            {s.label}
-          </button>
-        ))}
-      </div>
+            {STATUS_OPTIONS.map((s) => (
+              <option key={s || "all"} value={s}>
+                {s ? s.replace(/_/g, " ") : "All statuses"}
+              </option>
+            ))}
+          </select>
+          <small>{visible.length} total</small>
+        </div>
 
-      <section className="panel overflow-hidden">
-        {visible.length === 0 ? (
-          <EmptyState
-            icon={<ReceiptText className="h-5 w-5" />}
-            title={filter ? "No matching invoices" : "No invoices yet"}
-            description="Create an invoice from your product catalog or add custom line items."
-            action={
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setCreating(true)}
-              >
-                Create invoice
-              </button>
-            }
-          />
-        ) : (
-          <div className="table-shell">
+        {visible.length ? (
+          <div className="records">
             <table>
-              <thead className="border-b border-[#dfddd8] bg-[#f8f6f2] text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
+              <thead>
                 <tr>
-                  <th className="px-5 py-2.5">Reference</th>
-                  <th className="px-4 py-2.5">Fiat</th>
-                  <th className="px-4 py-2.5">ZEC</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-5 py-2.5 text-right">Created</th>
+                  <th>Invoice</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  <th>Link</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#efede9]">
+              <tbody>
                 {visible.map((inv) => (
-                  <tr
-                    key={inv.id}
-                    onClick={() => onSelect(inv.id)}
-                    className="cursor-pointer transition hover:bg-[#faf9f6]"
-                  >
-                    <td className="px-5 py-3.5">
-                      <div className="font-semibold text-[#1b2231]">
-                        {inv.external_reference || `#${shortId(inv.id)}`}
+                  <tr key={inv.id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="table-link"
+                        onClick={() => onSelect(inv.id)}
+                      >
+                        {inv.external_reference || "#" + shortId(inv.id)}
+                      </button>
+                      {inv.note && <small>{inv.note}</small>}
+                    </td>
+                    <td>
+                      <b>{fmtFiat(inv.total_fiat, inv.currency)}</b>
+                      <small>{inv.amount_zec} ZEC</small>
+                    </td>
+                    <td>
+                      <Status status={inv.status} />
+                    </td>
+                    <td>
+                      <small>{fmtDate(inv.created_at, true)}</small>
+                    </td>
+                    <td>
+                      <div className="actions">
+                        <CopyButton
+                          small
+                          label="Copy checkout link"
+                          value={inv.checkout_url}
+                        />
                       </div>
-                      <div className="text-xs text-[#596476]">
-                        {inv.note ||
-                          (inv.items
-                            ? `${inv.items.length} line item(s)`
-                            : "Invoice")}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold text-[#1b2231] whitespace-nowrap">
-                      {fmtFiat(inv.total_fiat, inv.currency)}
-                    </td>
-                    <td className="px-4 py-3.5 font-mono text-xs text-[#1b2231] whitespace-nowrap">
-                      {inv.amount_zec} ZEC
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <StatusPill status={inv.status} />
-                    </td>
-                    <td className="px-5 py-3.5 text-right text-xs text-[#596476] whitespace-nowrap">
-                      {fmtDate(inv.created_at)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        ) : (
+          <Empty>
+            {filter
+              ? "No invoices match this filter."
+              : "No invoices yet. Create your first invoice to get started."}
+          </Empty>
         )}
       </section>
-
-      <CreateInvoiceModal
-        open={creating}
-        products={products}
-        defaultCurrency={defaultCurrency}
-        onClose={() => setCreating(false)}
-        onCreated={async (inv) => {
-          setCreating(false);
-          await onRefresh();
-          onSelect(inv.id);
-        }}
-      />
-    </div>
+    </>
   );
 }
 
+// Mirrors web/components/InvoiceForm.tsx with live .composer + .proof + .slip receipt preview
+function InvoiceComposer({
+  merchantName,
+  products,
+  wallet,
+  defaultCurrency,
+  onCancel,
+  onGoWallet,
+  onCreated,
+}: {
+  merchantName: string;
+  products: Product[];
+  wallet: Wallet | null;
+  defaultCurrency: string;
+  onCancel: () => void;
+  onGoWallet: () => void;
+  onCreated: (inv: Invoice) => void;
+}) {
+  const [currency, setCurrency] = useState(defaultCurrency || "KZT");
+  const [lines, setLines] = useState<Line[]>([
+    { key: 0, productId: "", name: "", price: "", qty: "1" },
+  ]);
+  const [counter, setCounter] = useState(1);
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const ready = wallet?.status === "synced";
+  const choices = products.filter(
+    (p) => p.is_active && p.currency === currency,
+  );
+  const total = lines.reduce((sum, l) => sum + lineTotal(l), 0n);
+  const complete = lines.every((l) => l.name.trim() && lineTotal(l) > 0n);
+
+  function update(key: number, patch: Partial<Line>) {
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!complete) {
+      setError(
+        "Enter an item name, positive price with up to two decimals, and a quantity between 1 and 10,000.",
+      );
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      const items: InvoiceItemInput[] = lines.map((l) =>
+        l.productId
+          ? { product_id: l.productId, quantity: Number(l.qty) }
+          : {
+              name: l.name.trim(),
+              unit_price: decimal(minor(l.price)),
+              quantity: Number(l.qty),
+            },
+      );
+      const inv = await desktopApi.createInvoice({
+        items,
+        currency,
+        external_reference: reference.trim() || undefined,
+        note: note.trim() || undefined,
+        idempotency_key: crypto.randomUUID(),
+      });
+      onCreated(inv);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <PageHeader title="New invoice" backLabel="Invoices" onBack={onCancel} />
+      {!ready && (
+        <Alert info>
+          {wallet?.status === "syncing"
+            ? "Wallet is still syncing. Check again shortly."
+            : "Connect a synced wallet to create invoices."}{" "}
+          <button type="button" className="text-link" onClick={onGoWallet}>
+            Wallet settings
+          </button>
+        </Alert>
+      )}
+      <form className="composer" onSubmit={submit}>
+        <fieldset className="edit-order stack" disabled={busy}>
+          <div className="row">
+            <h2>Order details</h2>
+            <Currency value={currency} onChange={setCurrency} />
+          </div>
+
+          {lines.map((l, index) => (
+            <fieldset key={l.key} className="order-line stack">
+              <legend className="sr-only">Item {index + 1}</legend>
+              {(choices.length > 0 || lines.length > 1) && (
+                <div className="row">
+                  {choices.length > 0 ? (
+                    <label className="grow">
+                      Product
+                      <select
+                        value={l.productId}
+                        onChange={(e) => {
+                          const p = choices.find((x) => x.id === e.target.value);
+                          update(l.key, {
+                            productId: p?.id || "",
+                            name: p?.name || "",
+                            price: p?.price || "",
+                          });
+                        }}
+                      >
+                        <option value="">Custom item</option>
+                        {choices.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} · {fmtFiat(p.price, currency)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <b>Item {index + 1}</b>
+                  )}
+                  {lines.length > 1 && (
+                    <button
+                      type="button"
+                      className="icon danger self-end"
+                      aria-label={"Remove item " + (index + 1)}
+                      onClick={() =>
+                        setLines(lines.filter((a) => a.key !== l.key))
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {!l.productId && (
+                <label>
+                  Item name
+                  <input
+                    required
+                    maxLength={255}
+                    placeholder="e.g. Design consultation"
+                    value={l.name}
+                    onChange={(e) => update(l.key, { name: e.target.value })}
+                  />
+                </label>
+              )}
+
+              <div className="fields">
+                <label>
+                  Unit price ({currency})
+                  <input
+                    inputMode="decimal"
+                    maxLength={19}
+                    required
+                    readOnly={Boolean(l.productId)}
+                    placeholder="0.00"
+                    value={l.price}
+                    onChange={(e) =>
+                      update(l.key, { price: e.target.value.replace(",", ".") })
+                    }
+                  />
+                </label>
+                <label>
+                  Quantity
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    required
+                    value={l.qty}
+                    onChange={(e) => update(l.key, { qty: e.target.value })}
+                  />
+                </label>
+              </div>
+            </fieldset>
+          ))}
+
+          <button
+            type="button"
+            className="add-line inline"
+            onClick={() => {
+              setLines([
+                ...lines,
+                { key: counter, productId: "", name: "", price: "", qty: "1" },
+              ]);
+              setCounter(counter + 1);
+            }}
+          >
+            <Plus />
+            Add item
+          </button>
+
+          <details className="order-extra">
+            <summary>
+              Reference &amp; note
+              <Plus />
+            </summary>
+            <div className="stack">
+              <label>
+                Reference
+                <input
+                  maxLength={128}
+                  placeholder="Order ID or table number"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                />
+              </label>
+              <label>
+                Note
+                <textarea
+                  maxLength={1000}
+                  placeholder="Visible to your customer on the receipt"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+            </div>
+          </details>
+
+          <Alert>{error}</Alert>
+        </fieldset>
+
+        <aside id="preview" className="proof stack">
+          <div className="slip stack">
+            <div className="row">
+              <b>{merchantName}</b>
+              <span>{reference.trim() || "Preview"}</span>
+            </div>
+            <hr />
+            <div className="stack" style={{ gap: 10 }}>
+              {lines.map((l) => (
+                <div className="slip-item" key={l.key}>
+                  <span>
+                    {l.name.trim() || "Item"} × {l.qty || 1}
+                  </span>
+                  <b>{fmtFiat(decimal(lineTotal(l)), currency)}</b>
+                </div>
+              ))}
+            </div>
+            {note.trim() && <p>{note.trim()}</p>}
+            <hr />
+            <div>
+              <small>Total due</small>
+              <div className="amount">
+                {amount(decimal(total))} {currency}
+              </div>
+            </div>
+          </div>
+          <p>The ZEC rate locks when you create this invoice.</p>
+          <Submit busy={busy} disabled={!complete || !ready}>
+            Create invoice
+          </Submit>
+        </aside>
+      </form>
+    </>
+  );
+}
+
+// Mirrors web/app/invoices/[id]/page.tsx layout exactly
 function InvoiceDetail({
   invoiceId,
   initial,
@@ -219,520 +486,141 @@ function InvoiceDetail({
   onOpenCheckout: (token: string) => void;
 }) {
   const [inv, setInv] = useState<Invoice | null>(initial);
-  const [qrImg, setQrImg] = useState("");
-  const [qrSvg, setQrSvg] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function reloadDetail() {
-    setError("");
+  async function load() {
     try {
-      const full = await desktopApi.invoice(invoiceId);
-      setInv(full);
+      setInv(await desktopApi.invoice(invoiceId));
+      setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
 
   useEffect(() => {
-    reloadDetail();
+    load();
+    const id = setInterval(load, 6000);
+    return () => clearInterval(id);
   }, [invoiceId]);
 
-  useEffect(() => {
-    if (!inv) return;
-    let active = true;
-    desktopApi
-      .checkoutQr(inv.public_token)
-      .then((url) => {
-        if (active) setQrImg(url);
-      })
-      .catch(async () => {
-        const svg = await desktopApi.renderQrSvg(inv.payment_uri, 204);
-        if (active) setQrSvg(svg);
-      });
-    return () => {
-      active = false;
-    };
-  }, [inv?.public_token, inv?.payment_uri]);
-
-  async function handleCancel() {
-    if (!inv) return;
-    setError("");
-    setBusy(true);
-    try {
-      const updated = await desktopApi.cancelInvoice(inv.id);
-      setInv(updated);
-      await onRefresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn btn-secondary btn-sm"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back
-          </button>
-          <h1 className="page-title truncate">
-            {inv
-              ? inv.external_reference || `Invoice #${shortId(inv.id)}`
-              : "Invoice"}
-          </h1>
-          {inv && <StatusPill status={inv.status} />}
-        </div>
-        {inv && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={reloadDetail}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => window.print()}
-            >
-              <Printer className="h-3.5 w-3.5" />
-              Print
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => onOpenCheckout(inv.public_token)}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Checkout view
-            </button>
-          </div>
-        )}
-      </div>
-
+    <>
+      <PageHeader
+        title={
+          inv
+            ? inv.external_reference || "#" + shortId(inv.id)
+            : "Invoice"
+        }
+        backLabel="Invoices"
+        onBack={onBack}
+      >
+        {inv && <Status status={inv.status} />}
+      </PageHeader>
       <Alert>{error}</Alert>
-
       {inv && (
-        <div className="grid lg:grid-cols-[1.08fr_0.92fr] gap-5 items-start">
-          <section className="panel p-5 sm:p-6 space-y-5">
-            <h2 className="font-head text-base font-bold text-[#1b2231]">
-              Order details
-            </h2>
+        <div className="split">
+          <section className="panel pad stack">
+            <h2>Order details</h2>
             {inv.items && inv.items.length > 0 && (
-              <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] divide-y divide-[#dfddd8]">
+              <div className="order">
                 {inv.items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-medium text-[#1b2231] truncate">
-                        {item.product_name}
-                      </div>
-                      <div className="text-xs text-[#596476]">
+                  <div className="row" key={idx}>
+                    <div>
+                      <b>{item.product_name}</b>
+                      <small>
                         {amount(item.unit_price)} × {item.quantity}
-                      </div>
+                      </small>
                     </div>
-                    <div className="font-semibold text-[#1b2231] whitespace-nowrap">
-                      {fmtFiat(item.total_price, inv.currency)}
-                    </div>
+                    <b>
+                      {amount(item.total_price)} {inv.currency}
+                    </b>
                   </div>
                 ))}
               </div>
             )}
-
-            <CopyField label="Invoice ID" value={inv.id} />
-
-            <dl className="grid sm:grid-cols-2 gap-y-3.5 gap-x-6 text-xs">
-              <div>
-                <dt className="text-[#596476]">Created</dt>
-                <dd className="font-semibold text-[#1b2231] mt-0.5">
-                  {fmtDate(inv.created_at, true)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[#596476]">Expires</dt>
-                <dd className="font-semibold text-[#1b2231] mt-0.5">
-                  {fmtDate(inv.expires_at, true)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[#596476]">Locked rate (per ZEC)</dt>
-                <dd className="font-semibold text-[#1b2231] mt-0.5">
-                  {inv.exchange_rate} {inv.currency}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[#596476]">Confirmations</dt>
-                <dd className="font-semibold text-[#1b2231] mt-0.5">
-                  {inv.confirmations}
-                </dd>
-              </div>
+            <CopyField value={inv.id} label="Invoice ID" />
+            <dl>
+              <dt>Created</dt>
+              <dd>{fmtDate(inv.created_at, true)}</dd>
+              <dt>Expires</dt>
+              <dd>{fmtDate(inv.expires_at, true)}</dd>
               {inv.paid_at && (
-                <div>
-                  <dt className="text-[#596476]">Paid at</dt>
-                  <dd className="font-semibold text-[#146646] mt-0.5">
-                    {fmtDate(inv.paid_at, true)}
-                  </dd>
-                </div>
+                <>
+                  <dt>Paid</dt>
+                  <dd>{fmtDate(inv.paid_at, true)}</dd>
+                </>
               )}
+              <dt>Rate per ZEC</dt>
+              <dd>
+                {inv.exchange_rate} {inv.currency}
+              </dd>
+              <dt>Confirmations (highest)</dt>
+              <dd>{inv.confirmations}</dd>
             </dl>
-
-            {inv.note && (
-              <div className="text-xs text-[#596476] border-t border-[#dfddd8] pt-3">
-                <strong className="text-[#1b2231]">Note:</strong> {inv.note}
-              </div>
-            )}
-
+            {inv.note && <p className="note">{inv.note}</p>}
             {inv.status === "pending" && (
-              <div className="pt-1 no-print">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleCancel}
-                  className="btn btn-danger btn-sm"
+              <div>
+                <Confirm
+                  label="Cancel invoice"
+                  action={async () => {
+                    const updated = await desktopApi.cancelInvoice(inv.id);
+                    setInv(updated);
+                    await onRefresh();
+                  }}
                 >
-                  Cancel invoice
-                </button>
+                  Customers will no longer be able to pay this invoice.
+                </Confirm>
               </div>
             )}
           </section>
 
-          <section className="panel p-5 sm:p-6 space-y-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-head text-base font-bold text-[#1b2231]">
-                Payment request
-              </h2>
-              <StatusPill status={inv.status} />
-            </div>
-
-            <div>
-              <div className="font-head text-3xl font-bold text-[#1b2231]">
-                {fmtFiat(inv.total_fiat, inv.currency)}
-              </div>
-              <div className="text-sm font-semibold text-[#903e57] mt-0.5">
-                {inv.amount_zec} ZEC
-              </div>
-            </div>
-
-            <dl className="flex flex-wrap gap-6 text-xs border-y border-[#dfddd8] py-3">
-              <div>
-                <dt className="text-[#596476]">Received</dt>
-                <dd className="font-semibold text-[#1b2231] mt-0.5">
-                  {inv.received_zec} ZEC
-                </dd>
-              </div>
-              {inv.status === "underpaid" && (
-                <div>
-                  <dt className="text-[#596476]">Remaining</dt>
-                  <dd className="font-semibold text-[#a52f48] mt-0.5">
-                    {subZec(inv.amount_zec, inv.received_zec)} ZEC
-                  </dd>
-                </div>
-              )}
-              {inv.status === "overpaid" && (
-                <div>
-                  <dt className="text-[#596476]">Extra</dt>
-                  <dd className="font-semibold text-[#146646] mt-0.5">
-                    {subZec(inv.received_zec, inv.amount_zec)} ZEC
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            {(qrImg || qrSvg) && (
-              <div className="flex justify-center">
-                {qrImg ? (
-                  <div className="rounded-2xl border border-[#dfddd8] bg-white p-3">
-                    <img
-                      src={qrImg}
-                      alt="Payment QR code"
-                      className="h-[204px] w-[204px] block"
-                    />
-                  </div>
-                ) : (
-                  <div
-                    className="rounded-2xl border border-[#dfddd8] bg-white p-3"
-                    dangerouslySetInnerHTML={{ __html: qrSvg }}
-                  />
-                )}
-              </div>
-            )}
-
-            <CopyField label="Receiving address" value={inv.receiving_address} />
-            <CopyField label="Payment link" value={inv.payment_uri} />
-
-            <div className="flex flex-wrap gap-2">
-              <CopyButton
-                value={inv.checkout_url}
-                label="Copy checkout URL"
-                small
-              />
+          <section className="panel pad stack">
+            <div className="row">
+              <h2>Payment</h2>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => desktopApi.openExternal(inv.payment_uri)}
+                className="row-link"
+                onClick={() => window.print()}
               >
-                Open in wallet
+                <Printer />
               </button>
             </div>
+            <div>
+              <h2 className="amount">{fmtFiat(inv.total_fiat, inv.currency)}</h2>
+              <p>{inv.amount_zec} ZEC</p>
+            </div>
+            <dl>
+              <dt>Received</dt>
+              <dd>{inv.received_zec} ZEC</dd>
+              {inv.status === "underpaid" && (
+                <>
+                  <dt>Remaining</dt>
+                  <dd>{subZec(inv.amount_zec, inv.received_zec)} ZEC</dd>
+                </>
+              )}
+              {inv.status === "overpaid" && (
+                <>
+                  <dt>Extra</dt>
+                  <dd>{subZec(inv.received_zec, inv.amount_zec)} ZEC</dd>
+                </>
+              )}
+            </dl>
+            <CopyField label="Receiving address" value={inv.receiving_address} />
+            <CopyButton
+              primary
+              label="Copy checkout link"
+              value={inv.checkout_url}
+            />
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => onOpenCheckout(inv.public_token)}
+            >
+              Open checkout
+            </button>
           </section>
         </div>
       )}
-    </div>
-  );
-}
-
-function CreateInvoiceModal({
-  open,
-  products,
-  defaultCurrency,
-  onClose,
-  onCreated,
-}: {
-  open: boolean;
-  products: Product[];
-  defaultCurrency: string;
-  onClose: () => void;
-  onCreated: (inv: Invoice) => void;
-}) {
-  const [currency, setCurrency] = useState(defaultCurrency || "KZT");
-  const [extRef, setExtRef] = useState("");
-  const [note, setNote] = useState("");
-  const [expiryMinutes, setExpiryMinutes] = useState("15");
-  const [lines, setLines] = useState<
-    { product_id: string; name: string; unit_price: string; quantity: number }[]
-  >([{ product_id: "", name: "", unit_price: "", quantity: 1 }]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    setCurrency(defaultCurrency || "KZT");
-  }, [defaultCurrency]);
-
-  const matchingProducts = products.filter(
-    (p) => p.is_active && p.currency === currency,
-  );
-
-  function addLine() {
-    setLines((prev) => [
-      ...prev,
-      { product_id: "", name: "", unit_price: "", quantity: 1 },
-    ]);
-  }
-
-  function updateLine(idx: number, patch: Partial<(typeof lines)[number]>) {
-    setLines((prev) =>
-      prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)),
-    );
-  }
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    const items: InvoiceItemInput[] = lines.map((l) =>
-      l.product_id
-        ? { product_id: l.product_id, quantity: l.quantity }
-        : {
-            name: l.name.trim(),
-            unit_price: l.unit_price.trim(),
-            quantity: l.quantity,
-          },
-    );
-    const mins = Number(expiryMinutes);
-    setBusy(true);
-    try {
-      const inv = await desktopApi.createInvoice({
-        items,
-        currency,
-        external_reference: extRef || undefined,
-        note: note || undefined,
-        idempotency_key: crypto.randomUUID(),
-        expires_in_seconds: Number.isFinite(mins) && mins >= 1 ? Math.round(mins * 60) : undefined,
-      });
-      setExtRef("");
-      setNote("");
-      setExpiryMinutes("15");
-      setLines([{ product_id: "", name: "", unit_price: "", quantity: 1 }]);
-      onCreated(inv);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal open={open} title="Create invoice" onClose={onClose} wide>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="grid sm:grid-cols-3 gap-3.5">
-          <label className="field-label">
-            Currency
-            <select
-              className="input"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field-label">
-            External reference (optional)
-            <input
-              className="input"
-              value={extRef}
-              onChange={(e) => setExtRef(e.target.value)}
-              placeholder="ORDER-1042"
-            />
-          </label>
-          <label className="field-label">
-            Expiry (minutes)
-            <input
-              className="input"
-              type="number"
-              min={1}
-              max={1440}
-              value={expiryMinutes}
-              onChange={(e) => setExpiryMinutes(e.target.value)}
-            />
-          </label>
-        </div>
-
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#596476]">
-              Line items
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={addLine}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add item
-            </button>
-          </div>
-          {lines.map((line, idx) => (
-            <div
-              key={idx}
-              className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-3.5 space-y-3"
-            >
-              <div className="grid grid-cols-[minmax(0,1fr)_88px_auto] gap-2.5 items-end">
-                <label className="field-label">
-                  Product
-                  <select
-                    className="input"
-                    value={line.product_id}
-                    onChange={(e) =>
-                      updateLine(idx, {
-                        product_id: e.target.value,
-                        name: "",
-                        unit_price: "",
-                      })
-                    }
-                  >
-                    <option value="">Custom item…</option>
-                    {matchingProducts.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {fmtFiat(p.price, p.currency)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field-label">
-                  Qty
-                  <input
-                    className="input text-center"
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={line.quantity}
-                    onChange={(e) =>
-                      updateLine(idx, { quantity: Number(e.target.value) || 1 })
-                    }
-                  />
-                </label>
-                {lines.length > 1 && (
-                  <button
-                    type="button"
-                    className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-lg border border-[#e6c6ce] bg-white text-[#a52f48] hover:bg-[#fdf1f4]"
-                    onClick={() =>
-                      setLines((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    aria-label="Remove item"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-              {!line.product_id && (
-                <div className="grid sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-2.5">
-                  <label className="field-label">
-                    Item name
-                    <input
-                      className="input"
-                      required
-                      placeholder="Cappuccino"
-                      value={line.name}
-                      onChange={(e) =>
-                        updateLine(idx, { name: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="field-label">
-                    Unit price ({currency})
-                    <input
-                      className="input"
-                      required
-                      inputMode="decimal"
-                      placeholder="1500.00"
-                      value={line.unit_price}
-                      onChange={(e) =>
-                        updateLine(idx, { unit_price: e.target.value })
-                      }
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <label className="field-label">
-          Note (optional)
-          <textarea
-            className="input"
-            rows={2}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Displayed on the customer receipt"
-          />
-        </label>
-
-        <Alert>{error}</Alert>
-
-        <div className="flex flex-wrap justify-end gap-2.5 pt-2">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" disabled={busy} className="btn btn-primary">
-            {busy ? "Creating…" : "Create invoice"}
-          </button>
-        </div>
-      </form>
-    </Modal>
+    </>
   );
 }
