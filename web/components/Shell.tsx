@@ -8,8 +8,6 @@ import {
   ReceiptText,
   Package,
   Settings,
-  LogOut,
-  ChevronDown,
   Store,
 } from "lucide-react";
 import { SessionProvider, useSession } from "@/lib/session";
@@ -83,7 +81,6 @@ function Navigation() {
               <span className="avatar">
                 {(user.name || user.email).slice(0, 1).toUpperCase()}
               </span>
-              <ChevronDown />
             </summary>
             <div className="profile">
               <b>{user.name}</b>
@@ -106,7 +103,6 @@ function Navigation() {
                   })
                 }
               >
-                <LogOut />
                 Sign out
               </button>
               <Alert>{task.error}</Alert>

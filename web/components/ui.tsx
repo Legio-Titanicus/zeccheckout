@@ -5,13 +5,12 @@ import {
   Check,
   Copy,
   Clock3,
-  RefreshCw,
+  LoaderCircle,
   TriangleAlert,
   CircleCheck,
   CircleX,
   Radio,
   X,
-  ArrowLeft,
   Plus,
   Link2,
 } from "lucide-react";
@@ -67,8 +66,8 @@ export function PageHeader({
   return (
     <header className="page-head">
       {back && (
-        <Link className="icon" href={back} aria-label="Go back">
-          <ArrowLeft />
+        <Link className="back-link" href={back}>
+          {back === "/products" ? "Products" : "Invoices"}
         </Link>
       )}
       <h1>{title}</h1>
@@ -355,7 +354,7 @@ export function Submit({
     <ShineButton type="submit" disabled={busy || disabled}>
       {busy ? (
         <>
-          <RefreshCw className="spin" />
+          <LoaderCircle className="spin" />
           Working…
         </>
       ) : (

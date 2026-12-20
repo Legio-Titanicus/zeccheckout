@@ -1,7 +1,7 @@
 "use client";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Plus, Package, Search, ChevronRight } from "lucide-react";
+import { Plus, Package, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useLive } from "@/lib/live";
@@ -89,9 +89,9 @@ function List() {
                           <Link
                             href={"/products/" + p.id}
                             aria-label={"Open " + p.name}
-                            className="icon"
+                            className="row-link"
                           >
-                            <ChevronRight />
+                            Open
                           </Link>
                         </div>
                       </td>

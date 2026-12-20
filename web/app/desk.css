@@ -162,7 +162,7 @@ summary::-webkit-details-marker {
 }
 .edit-order :is(input, select, textarea) {
   border-color: #d9d8d5;
-  background: white;
+  background-color: white;
   border-radius: 8px;
   min-height: 48px;
 }
@@ -306,9 +306,7 @@ summary::-webkit-details-marker {
     justify-content: end;
     min-width: 44px;
   }
-  .account summary svg {
-    display: none;
-  }
+
   .desk-inner nav {
     position: fixed;
     bottom: 0;

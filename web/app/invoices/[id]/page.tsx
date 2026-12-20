@@ -1,6 +1,6 @@
 "use client";
 import { useParams } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
+
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { fmtFiat, fmtDate, subZec } from "@/lib/format";
@@ -90,7 +90,6 @@ export default function Page() {
               href={"/checkout/" + encodeURIComponent(i.public_token)}
             >
               Open checkout
-              <ArrowUpRight />
             </a>
           </section>
         </div>

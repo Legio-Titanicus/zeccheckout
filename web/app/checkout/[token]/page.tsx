@@ -6,7 +6,6 @@ import {
   ShieldCheck,
   Clock3,
   Wallet,
-  RefreshCw,
   TriangleAlert,
   Radio,
   FlaskConical,
@@ -149,13 +148,13 @@ function Checkout({ token }: { token: string }) {
             <div className="row">
               <h1>{b.merchant_name}</h1>
               <button
-                className="icon"
+                className="row-link"
                 aria-label="Refresh status"
                 title="Refresh status"
                 onClick={refresh}
                 disabled={live.busy}
               >
-                <RefreshCw />
+                Refresh
               </button>
             </div>
             <div>

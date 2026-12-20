@@ -3,7 +3,7 @@ import { brand } from "@/lib/brand";
 import Link from "next/link";
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Monitor } from "lucide-react";
+import { Eye, EyeOff, Monitor } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { localReturn } from "@/lib/format";
 import { useAction, useLive } from "@/lib/live";
@@ -195,7 +195,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <Alert>{task.error}</Alert>
           <Submit busy={task.busy}>
             {signup ? "Create account" : "Sign in"}
-            <ArrowRight />
           </Submit>
           {local && (
             <small>

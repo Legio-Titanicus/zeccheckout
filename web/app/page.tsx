@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, Eye, KeyRound, ArrowUp } from "lucide-react";
+import { Eye, KeyRound } from "lucide-react";
 import { Logo } from "@/components/ui";
-import { SlideIconButton } from "@/components/archi";
 import { Printer, Rosette, Mint } from "@/components/Print";
 import {
   Walkthrough,
@@ -56,9 +55,9 @@ export default function Home() {
           </nav>
           <div className="actions">
             <Link href="/login">Sign in</Link>
-            <SlideIconButton className="light" href="/register">
+            <Link className="btn light" href="/register">
               Get started
-            </SlideIconButton>
+            </Link>
             <SiteMenu />
           </div>
         </header>
@@ -75,11 +74,11 @@ export default function Home() {
               shielded ZEC directly in your wallet.
             </p>
             <div className="actions">
-              <SlideIconButton className="accent" href="/register">
+              <Link className="btn accent register-cta" href="/register">
                 Create merchant account
-              </SlideIconButton>
+              </Link>
               <a className="quiet-link" href="#how">
-                See how <ArrowDown />
+                How it works
               </a>
             </div>
           </div>
@@ -90,11 +89,9 @@ export default function Home() {
           </div>
         </div>
         <div className="bounds folio">
-          <a href="#how">
-            <ArrowDown /> Follow a payment
-          </a>
+          <a href="#privacy">Wallet privacy</a>
           <span>
-            KZT / USD / EUR / RUB <i /> ZEC
+            KZT · USD · EUR · RUB <i /> ZEC
           </span>
         </div>
       </section>
@@ -130,7 +127,7 @@ export default function Home() {
               wallet for testing.
             </p>
             <a className="inline" href="#key-privacy">
-              Read the privacy notes <ArrowDown />
+              Read the privacy notes
             </a>
           </div>
         </div>
@@ -155,9 +152,9 @@ export default function Home() {
             <br />
             <em>Zcash invoice.</em>
           </h2>
-          <SlideIconButton href="/register" className="accent">
+          <Link href="/register" className="btn accent register-cta">
             Create merchant account
-          </SlideIconButton>
+          </Link>
         </div>
       </section>
       <footer>
@@ -172,10 +169,9 @@ export default function Home() {
               rel="noreferrer"
             >
               GitHub
-              <ArrowUpRight />
             </a>
             <a href="#top" className="inline">
-              Back to top <ArrowUp />
+              Back to top
             </a>
           </div>
         </div>

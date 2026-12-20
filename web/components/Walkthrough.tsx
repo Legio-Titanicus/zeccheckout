@@ -4,12 +4,10 @@ import {
   Check,
   Menu,
   X,
-  ArrowUpRight,
   Coffee,
   Link2,
   ShieldCheck,
   ReceiptText,
-  ArrowDown,
 } from "lucide-react";
 import { brand } from "@/lib/brand";
 import { CopyButton } from "./ui";
@@ -199,7 +197,7 @@ export function Walkthrough() {
     let frame = 0;
     function paint() {
       frame = 0;
-      if (!pinned(box)) return;
+      if (box.closest(".still") || !pinned(box)) return;
       const rect = box.getBoundingClientRect();
       const p = clamp(
         -rect.top / (rect.height - box.firstElementChild!.clientHeight),
@@ -266,7 +264,7 @@ export function Walkthrough() {
               ))}
             </div>
             <a href="#privacy" className="skip-tour">
-              Wallet privacy <ArrowDown />
+              Wallet privacy
             </a>
           </div>
           <div className="showroom">
@@ -329,7 +327,7 @@ export function Developer() {
             target="_blank"
             rel="noreferrer"
           >
-            Explore on GitHub <ArrowUpRight />
+            Explore on GitHub
           </a>
         </div>
         <div className="terminal">

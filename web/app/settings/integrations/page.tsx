@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { KeyRound, Webhook, Send } from "lucide-react";
+import { KeyRound, Webhook } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAction, useLive } from "@/lib/live";
 import { fmtDate } from "@/lib/format";
@@ -202,10 +202,7 @@ function Integrations() {
         ))}
       </section>
       <section className="panel pad stack">
-        <h2 className="inline">
-          <Send />
-          Telegram
-        </h2>
+        <h2 className="inline">Telegram</h2>
         <Feedback state={tg} />
         {tg.data &&
           (tg.data.enabled ? (

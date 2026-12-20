@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useEffect } from "react";
-import { Plus, Trash2, Printer, ArrowUpRight, ChevronDown } from "lucide-react";
+import { Plus, Trash2, Printer } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { readDraft, writeDraft, clearDraft, type Line } from "@/lib/draft";
 import type { Product } from "@/lib/types";
@@ -126,7 +126,7 @@ export function InvoiceForm({ home = false }: { home?: boolean }) {
       >
         {local && (
           <Link className="inline" href="/products/create">
-            Add product <ArrowUpRight />
+            Add product
           </Link>
         )}
       </PageHeader>
@@ -164,7 +164,6 @@ export function InvoiceForm({ home = false }: { home?: boolean }) {
           <a href="#preview" className="jump-total">
             <span>View receipt</span>
             <b>{fmtFiat(decimal(total), currency)}</b>
-            <ChevronDown />
           </a>
           <Feedback state={products} />
           {lines.map((l, index) => (

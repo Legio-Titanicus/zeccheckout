@@ -1,13 +1,6 @@
 "use client";
 import Link from "next/link";
-import {
-  ArrowUpRight,
-  ReceiptText,
-  ShieldCheck,
-  Wallet,
-  CheckCircle2,
-  ArrowRight,
-} from "lucide-react";
+import { ReceiptText, ShieldCheck, Wallet, CheckCircle2 } from "lucide-react";
 import { useLive } from "@/lib/live";
 import { useSession } from "@/lib/session";
 import { api } from "@/lib/api";
@@ -79,10 +72,7 @@ function Overview() {
               </span>
             )}
             {first ? (
-              <Link href={"/invoices/" + first.id}>
-                <ArrowUpRight />
-                Open pending invoice
-              </Link>
+              <Link href={"/invoices/" + first.id}>Open pending invoice</Link>
             ) : (
               <span>
                 {s.paid_invoices > 0 ? <CheckCircle2 /> : <ShieldCheck />}Accept
@@ -116,9 +106,7 @@ function Overview() {
           <Link href="/invoices?status=review_required">
             <span>Needs review</span>
             <strong>{s.review_required}</strong>
-            <small>
-              Review queue <ArrowRight />
-            </small>
+            <small>Review queue</small>
           </Link>
         </section>
       )}
@@ -128,7 +116,6 @@ function Overview() {
             <h2>Recent invoices</h2>
             <Link href="/invoices" className="inline">
               View all
-              <ArrowRight />
             </Link>
           </div>
           <Feedback state={bills} />
@@ -149,7 +136,6 @@ function Overview() {
             {w && w.status !== "disconnected" && (
               <Link className="btn secondary" href="/settings/wallet">
                 Wallet settings
-                <ArrowUpRight />
               </Link>
             )}
           </section>

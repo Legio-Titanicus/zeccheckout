@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ChevronRight, Ban, ReceiptText } from "lucide-react";
+import { Ban, ReceiptText } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmtDate, fmtFiat, shortId } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -97,11 +97,11 @@ export function InvoiceTable({
                     </>
                   )}
                   <Link
-                    className="icon"
+                    className="row-link"
                     aria-label={"View " + reference(i)}
                     href={"/invoices/" + i.id}
                   >
-                    <ChevronRight />
+                    View
                   </Link>
                 </div>
               </td>

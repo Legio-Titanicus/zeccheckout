@@ -462,9 +462,7 @@
   .bounds {
     width: calc(100% - 32px);
   }
-  .mast .btn .ai-slide-icon {
-    display: none;
-  }
+
   .paper-foot {
     font-size: 12px;
   }

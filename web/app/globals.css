@@ -97,9 +97,15 @@ select:focus-visible {
   outline-offset: 3px;
 }
 .cover :focus-visible,
-.side :focus-visible,
-.mobile-bar :focus-visible {
+.desk-inner > .logo:focus-visible,
+.account summary:focus-visible {
   outline-color: var(--accent);
+}
+@media (min-width: 821px) {
+  .desk-inner nav a:focus-visible {
+    outline-color: var(--accent);
+    outline-offset: -4px;
+  }
 }
 .lucide {
   display: inline-block;
@@ -479,5 +485,66 @@ body:has(dialog[open]) {
   .ai-lift:hover,
   .ai-lift:focus-within {
     transform: none !important;
+  }
+}
+
+.back-link,
+.row-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wine);
+  font-weight: 550;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 13px;
+}
+.back-link:hover,
+.row-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.shell .page-head .back-link {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  margin-block: -12px -10px;
+}
+.order-details summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+.order-details summary::after {
+  content: "+";
+  font-size: 20px;
+  font-weight: 400;
+}
+.order-details[open] summary::after {
+  content: "−";
+}
+@media (forced-colors: none) {
+  select,
+  .edit-order select {
+    appearance: none;
+    background-image:
+      radial-gradient(circle, #596476 1.3px, transparent 1.7px),
+      radial-gradient(circle, #596476 1.3px, transparent 1.7px),
+      radial-gradient(circle, #596476 1.3px, transparent 1.7px);
+    background-repeat: no-repeat;
+    background-size: 5px 5px;
+    background-position:
+      right 10px center,
+      right 15px center,
+      right 20px center;
+    padding-right: 30px;
+  }
+  input[type="number"] {
+    appearance: textfield;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
   }
 }

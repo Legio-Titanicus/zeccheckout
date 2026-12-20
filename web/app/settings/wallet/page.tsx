@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Eye, EyeOff, RefreshCw, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useLive, useAction } from "@/lib/live";
@@ -55,12 +55,12 @@ function WalletPage() {
         <div className="row">
           <NetBadge network={network} />
           <button
-            className="icon"
+            className="row-link"
             disabled={state.busy}
             onClick={state.refresh}
             aria-label="Refresh wallet"
           >
-            <RefreshCw />
+            Refresh
           </button>
         </div>
         <Feedback state={state} />

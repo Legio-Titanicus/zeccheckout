@@ -161,6 +161,24 @@ async function handle(r) {
     }
     async function scan(path, widths) {
       await go(path);
+      assert.equal(
+        await page.locator('[class*="lucide-arrow"], [class*="lucide-chevron"], .ai-slide-icon').count(),
+        0,
+        path,
+      );
+      if (path === "/") {
+        const buttons = page.getByRole("link", { name: "Create merchant account", exact: true });
+        assert.equal(await buttons.count(), 2);
+        for (const button of await buttons.all()) {
+          assert.equal(await button.getAttribute("href"), "/register");
+          await button.focus();
+          assert.equal(
+            await button.evaluate((el) => getComputedStyle(el, "::before").transitionDuration),
+            "0s",
+          );
+        }
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
       for (const width of widths) {
         await page.setViewportSize({
           width,
