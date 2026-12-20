@@ -225,7 +225,9 @@ export function DashboardView({
                           {inv.external_reference || `#${shortId(inv.id)}`}
                         </div>
                         <div className="text-xs text-[#596476]">
-                          {inv.items.length} item{inv.items.length === 1 ? "" : "s"}
+                          {inv.items
+                            ? `${inv.items.length} item${inv.items.length === 1 ? "" : "s"}`
+                            : inv.note || "Invoice"}
                         </div>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -260,19 +262,20 @@ export function DashboardView({
             </div>
             {wallet && wallet.status !== "disconnected" ? (
               <dl className="space-y-2.5 text-xs">
-                {wallet.key_fingerprint && (
+                {wallet.last_sync_height !== null && (
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#596476]">Fingerprint</dt>
+                    <dt className="text-[#596476]">Synced height</dt>
                     <dd className="font-mono font-semibold text-[#1b2231]">
-                      {wallet.key_fingerprint}
+                      {wallet.last_sync_height.toLocaleString()}
+                      {wallet.chain_tip ? ` / ${wallet.chain_tip.toLocaleString()}` : ""}
                     </dd>
                   </div>
                 )}
-                {wallet.birthday_height !== null && (
+                {wallet.last_sync_at && (
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#596476]">Start height</dt>
-                    <dd className="font-mono text-[#1b2231]">
-                      {wallet.birthday_height.toLocaleString()}
+                    <dt className="text-[#596476]">Last sync</dt>
+                    <dd className="font-medium text-[#1b2231]">
+                      {fmtDate(wallet.last_sync_at)}
                     </dd>
                   </div>
                 )}

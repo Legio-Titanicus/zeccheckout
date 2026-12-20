@@ -28,10 +28,10 @@ import { Logo } from "./components/ui";
 type Tab = "dashboard" | "invoices" | "products" | "settings";
 
 const DEFAULT_CONFIG: AppConfig = {
-  mode: "local",
+  mode: "remote",
   network: "testnet",
-  gateway_url: "http://localhost",
-  scanner_grpc_addr: "127.0.0.1:50051",
+  gateway_url: "https://89-169-152-151.sslip.io/api/v1",
+  scanner_grpc_addr: "",
   repo_path: "",
   fixed_rate_kzt_per_zec: "22500",
   invoice_ttl_minutes: 15,

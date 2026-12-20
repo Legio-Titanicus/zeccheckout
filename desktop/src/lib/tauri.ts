@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ApiKey,
   AppConfig,
+  CheckoutStatus,
   Invoice,
   InvoiceItemInput,
   ListResponse,
@@ -9,10 +10,11 @@ import type {
   PaymentRow,
   Product,
   PublicInvoice,
-  RepoOverview,
   ServiceProbe,
   Session,
   Summary,
+  TelegramLink,
+  TelegramStatus,
   Wallet,
   Webhook,
 } from "./types";
@@ -48,14 +50,10 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 export const desktopApi = {
-  // Config & diagnostics
+  // Config & status
   getConfig: () => call<AppConfig>("get_config"),
   saveConfig: (config: AppConfig) => call<AppConfig>("save_config", { config }),
   probeBackend: () => call<ServiceProbe[]>("probe_backend"),
-  repoOverview: (customRoot?: string) =>
-    call<RepoOverview>("get_repo_overview", { customRoot: customRoot || null }),
-  fetchSpotRate: (currency: string) =>
-    call<[string, string]>("fetch_spot_rate", { currency }),
 
   // Auth
   register: (payload: {
@@ -73,11 +71,12 @@ export const desktopApi = {
   login: (payload: { email: string; password: string }) =>
     call<Session>("auth_login", payload),
   logout: () => call<void>("auth_logout"),
+  logoutAll: () => call<void>("auth_logout_all"),
   me: () => call<Session>("auth_me"),
 
   // Merchant & Dashboard
   merchant: () =>
-    call<{ merchant: Merchant; role: string; network: string }>("get_merchant"),
+    call<{ merchant: Merchant; role: string; network?: string }>("get_merchant"),
   updateMerchant: (payload: {
     name: string;
     description: string;
@@ -92,10 +91,11 @@ export const desktopApi = {
     }),
   summary: () =>
     call<{ summary: Summary; wallet: Wallet | null }>("get_dashboard_summary"),
+  recentInvoices: () => call<ListResponse<Invoice>>("list_recent_invoices"),
   payments: () => call<ListResponse<PaymentRow>>("list_payments"),
 
   // Wallet
-  wallet: () => call<{ wallet: Wallet | null; network: string }>("get_wallet"),
+  wallet: () => call<{ wallet: Wallet | null; network?: string }>("get_wallet"),
   connectWallet: (payload: {
     ufvk: string;
     consent: boolean;
@@ -114,6 +114,7 @@ export const desktopApi = {
       query: opts.query ?? null,
       active: opts.active ?? null,
     }),
+  product: (id: string) => call<Product>("get_product", { id }),
   createProduct: (payload: {
     name: string;
     description: string;
@@ -160,7 +161,7 @@ export const desktopApi = {
     external_reference?: string;
     note?: string;
     idempotency_key?: string;
-    use_live_rate?: boolean;
+    expires_in_seconds?: number;
   }) =>
     call<Invoice>("create_invoice", {
       items: payload.items,
@@ -168,23 +169,14 @@ export const desktopApi = {
       externalReference: payload.external_reference ?? null,
       note: payload.note ?? null,
       idempotencyKey: payload.idempotency_key ?? null,
-      useLiveRate: payload.use_live_rate ?? false,
+      expiresInSeconds: payload.expires_in_seconds ?? null,
     }),
   cancelInvoice: (id: string) => call<Invoice>("cancel_invoice", { id }),
-  simulatePayment: (payload: {
-    invoice_id: string;
-    amount_zatoshi: number;
-    confirmations: number;
-    pool?: string;
-  }) =>
-    call<Invoice>("simulate_payment_event", {
-      invoiceId: payload.invoice_id,
-      amountZatoshi: payload.amount_zatoshi,
-      confirmations: payload.confirmations,
-      pool: payload.pool ?? "orchard",
-    }),
   publicCheckout: (token: string) =>
     call<PublicInvoice>("get_public_checkout", { token }),
+  publicCheckoutStatus: (token: string) =>
+    call<CheckoutStatus>("get_public_checkout_status", { token }),
+  checkoutQr: (token: string) => call<string>("get_checkout_qr", { token }),
   renderQrSvg: (content: string, size = 224) =>
     call<string>("render_qr_svg", { content, size }),
 
@@ -196,8 +188,11 @@ export const desktopApi = {
   createWebhook: (url: string, events: string[] = []) =>
     call<Webhook>("create_webhook", { url, events }),
   deleteWebhook: (id: string) => call<void>("delete_webhook", { id }),
+  telegram: () => call<TelegramStatus>("get_telegram_status"),
+  linkTelegram: () => call<TelegramLink>("link_telegram"),
+  unlinkTelegram: () => call<void>("unlink_telegram"),
 
-  // Open external / zcash: links safely
+  // Open external links safely
   openExternal: async (target: string) => {
     if (isTauri) {
       const { openUrl } = await import("@tauri-apps/plugin-opener");

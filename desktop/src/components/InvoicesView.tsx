@@ -5,6 +5,7 @@ import {
   Plus,
   Printer,
   ReceiptText,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 import {
@@ -19,7 +20,6 @@ import { desktopApi } from "@/lib/tauri";
 import type { Invoice, InvoiceItemInput, Product } from "@/lib/types";
 import {
   Alert,
-  CheckboxField,
   CopyButton,
   CopyField,
   EmptyState,
@@ -76,10 +76,11 @@ export function InvoicesView({
     ? invoices.filter((i) => i.status === filter)
     : invoices;
 
-  if (selected) {
+  if (selectedId) {
     return (
       <InvoiceDetail
-        invoice={selected}
+        invoiceId={selectedId}
+        initial={selected}
         onBack={() => onSelect(null)}
         onRefresh={onRefresh}
         onOpenCheckout={onOpenCheckout}
@@ -163,7 +164,10 @@ export function InvoicesView({
                         {inv.external_reference || `#${shortId(inv.id)}`}
                       </div>
                       <div className="text-xs text-[#596476]">
-                        {inv.note || `${inv.items.length} line item(s)`}
+                        {inv.note ||
+                          (inv.items
+                            ? `${inv.items.length} line item(s)`
+                            : "Invoice")}
                       </div>
                     </td>
                     <td className="px-4 py-3.5 font-semibold text-[#1b2231] whitespace-nowrap">
@@ -202,32 +206,62 @@ export function InvoicesView({
 }
 
 function InvoiceDetail({
-  invoice: inv,
+  invoiceId,
+  initial,
   onBack,
   onRefresh,
   onOpenCheckout,
 }: {
-  invoice: Invoice;
+  invoiceId: string;
+  initial: Invoice | null;
   onBack: () => void;
   onRefresh: () => Promise<void>;
   onOpenCheckout: (token: string) => void;
 }) {
+  const [inv, setInv] = useState<Invoice | null>(initial);
+  const [qrImg, setQrImg] = useState("");
   const [qrSvg, setQrSvg] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    desktopApi
-      .renderQrSvg(inv.payment_uri, 204)
-      .then(setQrSvg)
-      .catch(() => setQrSvg(""));
-  }, [inv.payment_uri]);
+  async function reloadDetail() {
+    setError("");
+    try {
+      const full = await desktopApi.invoice(invoiceId);
+      setInv(full);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
-  async function runAction(fn: () => Promise<unknown>) {
+  useEffect(() => {
+    reloadDetail();
+  }, [invoiceId]);
+
+  useEffect(() => {
+    if (!inv) return;
+    let active = true;
+    desktopApi
+      .checkoutQr(inv.public_token)
+      .then((url) => {
+        if (active) setQrImg(url);
+      })
+      .catch(async () => {
+        const svg = await desktopApi.renderQrSvg(inv.payment_uri, 204);
+        if (active) setQrSvg(svg);
+      });
+    return () => {
+      active = false;
+    };
+  }, [inv?.public_token, inv?.payment_uri]);
+
+  async function handleCancel() {
+    if (!inv) return;
     setError("");
     setBusy(true);
     try {
-      await fn();
+      const updated = await desktopApi.cancelInvoice(inv.id);
+      setInv(updated);
       await onRefresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -249,254 +283,211 @@ function InvoiceDetail({
             Back
           </button>
           <h1 className="page-title truncate">
-            {inv.external_reference || `Invoice #${shortId(inv.id)}`}
+            {inv
+              ? inv.external_reference || `Invoice #${shortId(inv.id)}`
+              : "Invoice"}
           </h1>
-          <StatusPill status={inv.status} />
+          {inv && <StatusPill status={inv.status} />}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => window.print()}
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Print
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => onOpenCheckout(inv.public_token)}
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Checkout view
-          </button>
-        </div>
+        {inv && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={reloadDetail}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => window.print()}
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Print
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => onOpenCheckout(inv.public_token)}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Checkout view
+            </button>
+          </div>
+        )}
       </div>
 
       <Alert>{error}</Alert>
 
-      <div className="grid lg:grid-cols-[1.08fr_0.92fr] gap-5 items-start">
-        <section className="panel p-5 sm:p-6 space-y-5">
-          <h2 className="font-head text-base font-bold text-[#1b2231]">
-            Order details
-          </h2>
-          <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] divide-y divide-[#dfddd8]">
-            {inv.items.map((item, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-[#1b2231] truncate">
-                    {item.product_name}
+      {inv && (
+        <div className="grid lg:grid-cols-[1.08fr_0.92fr] gap-5 items-start">
+          <section className="panel p-5 sm:p-6 space-y-5">
+            <h2 className="font-head text-base font-bold text-[#1b2231]">
+              Order details
+            </h2>
+            {inv.items && inv.items.length > 0 && (
+              <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] divide-y divide-[#dfddd8]">
+                {inv.items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#1b2231] truncate">
+                        {item.product_name}
+                      </div>
+                      <div className="text-xs text-[#596476]">
+                        {amount(item.unit_price)} × {item.quantity}
+                      </div>
+                    </div>
+                    <div className="font-semibold text-[#1b2231] whitespace-nowrap">
+                      {fmtFiat(item.total_price, inv.currency)}
+                    </div>
                   </div>
-                  <div className="text-xs text-[#596476]">
-                    {amount(item.unit_price)} × {item.quantity}
-                  </div>
-                </div>
-                <div className="font-semibold text-[#1b2231] whitespace-nowrap">
-                  {fmtFiat(item.total_price, inv.currency)}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <CopyField label="Invoice ID" value={inv.id} />
-
-          <dl className="grid sm:grid-cols-2 gap-y-3.5 gap-x-6 text-xs">
-            <div>
-              <dt className="text-[#596476]">Created</dt>
-              <dd className="font-semibold text-[#1b2231] mt-0.5">
-                {fmtDate(inv.created_at, true)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#596476]">Expires</dt>
-              <dd className="font-semibold text-[#1b2231] mt-0.5">
-                {fmtDate(inv.expires_at, true)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#596476]">Locked rate (per ZEC)</dt>
-              <dd className="font-semibold text-[#1b2231] mt-0.5">
-                {inv.exchange_rate} {inv.currency}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#596476]">Confirmations</dt>
-              <dd className="font-semibold text-[#1b2231] mt-0.5">
-                {inv.confirmations}
-              </dd>
-            </div>
-            {inv.paid_at && (
-              <div>
-                <dt className="text-[#596476]">Paid at</dt>
-                <dd className="font-semibold text-[#146646] mt-0.5">
-                  {fmtDate(inv.paid_at, true)}
-                </dd>
+                ))}
               </div>
             )}
-          </dl>
 
-          {inv.note && (
-            <div className="text-xs text-[#596476] border-t border-[#dfddd8] pt-3">
-              <strong className="text-[#1b2231]">Note:</strong> {inv.note}
-            </div>
-          )}
+            <CopyField label="Invoice ID" value={inv.id} />
 
-          {inv.status !== "paid" &&
-            inv.status !== "cancelled" &&
-            inv.status !== "expired" && (
+            <dl className="grid sm:grid-cols-2 gap-y-3.5 gap-x-6 text-xs">
+              <div>
+                <dt className="text-[#596476]">Created</dt>
+                <dd className="font-semibold text-[#1b2231] mt-0.5">
+                  {fmtDate(inv.created_at, true)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#596476]">Expires</dt>
+                <dd className="font-semibold text-[#1b2231] mt-0.5">
+                  {fmtDate(inv.expires_at, true)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#596476]">Locked rate (per ZEC)</dt>
+                <dd className="font-semibold text-[#1b2231] mt-0.5">
+                  {inv.exchange_rate} {inv.currency}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#596476]">Confirmations</dt>
+                <dd className="font-semibold text-[#1b2231] mt-0.5">
+                  {inv.confirmations}
+                </dd>
+              </div>
+              {inv.paid_at && (
+                <div>
+                  <dt className="text-[#596476]">Paid at</dt>
+                  <dd className="font-semibold text-[#146646] mt-0.5">
+                    {fmtDate(inv.paid_at, true)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {inv.note && (
+              <div className="text-xs text-[#596476] border-t border-[#dfddd8] pt-3">
+                <strong className="text-[#1b2231]">Note:</strong> {inv.note}
+              </div>
+            )}
+
+            {inv.status === "pending" && (
               <div className="pt-1 no-print">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    runAction(() => desktopApi.cancelInvoice(inv.id))
-                  }
+                  onClick={handleCancel}
                   className="btn btn-danger btn-sm"
                 >
                   Cancel invoice
                 </button>
               </div>
             )}
-        </section>
+          </section>
 
-        <section className="panel p-5 sm:p-6 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-head text-base font-bold text-[#1b2231]">
-              Payment request
-            </h2>
-            <StatusPill status={inv.status} />
-          </div>
-
-          <div>
-            <div className="font-head text-3xl font-bold text-[#1b2231]">
-              {fmtFiat(inv.total_fiat, inv.currency)}
+          <section className="panel p-5 sm:p-6 space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-head text-base font-bold text-[#1b2231]">
+                Payment request
+              </h2>
+              <StatusPill status={inv.status} />
             </div>
-            <div className="text-sm font-semibold text-[#903e57] mt-0.5">
-              {inv.amount_zec} ZEC
-            </div>
-          </div>
 
-          <dl className="flex flex-wrap gap-6 text-xs border-y border-[#dfddd8] py-3">
             <div>
-              <dt className="text-[#596476]">Received</dt>
-              <dd className="font-semibold text-[#1b2231] mt-0.5">
-                {inv.received_zec} ZEC
-              </dd>
+              <div className="font-head text-3xl font-bold text-[#1b2231]">
+                {fmtFiat(inv.total_fiat, inv.currency)}
+              </div>
+              <div className="text-sm font-semibold text-[#903e57] mt-0.5">
+                {inv.amount_zec} ZEC
+              </div>
             </div>
-            {inv.status === "underpaid" && (
+
+            <dl className="flex flex-wrap gap-6 text-xs border-y border-[#dfddd8] py-3">
               <div>
-                <dt className="text-[#596476]">Remaining</dt>
-                <dd className="font-semibold text-[#a52f48] mt-0.5">
-                  {subZec(inv.amount_zec, inv.received_zec)} ZEC
+                <dt className="text-[#596476]">Received</dt>
+                <dd className="font-semibold text-[#1b2231] mt-0.5">
+                  {inv.received_zec} ZEC
                 </dd>
               </div>
-            )}
-            {inv.status === "overpaid" && (
-              <div>
-                <dt className="text-[#596476]">Extra</dt>
-                <dd className="font-semibold text-[#146646] mt-0.5">
-                  {subZec(inv.received_zec, inv.amount_zec)} ZEC
-                </dd>
+              {inv.status === "underpaid" && (
+                <div>
+                  <dt className="text-[#596476]">Remaining</dt>
+                  <dd className="font-semibold text-[#a52f48] mt-0.5">
+                    {subZec(inv.amount_zec, inv.received_zec)} ZEC
+                  </dd>
+                </div>
+              )}
+              {inv.status === "overpaid" && (
+                <div>
+                  <dt className="text-[#596476]">Extra</dt>
+                  <dd className="font-semibold text-[#146646] mt-0.5">
+                    {subZec(inv.received_zec, inv.amount_zec)} ZEC
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {(qrImg || qrSvg) && (
+              <div className="flex justify-center">
+                {qrImg ? (
+                  <div className="rounded-2xl border border-[#dfddd8] bg-white p-3">
+                    <img
+                      src={qrImg}
+                      alt="Payment QR code"
+                      className="h-[204px] w-[204px] block"
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="rounded-2xl border border-[#dfddd8] bg-white p-3"
+                    dangerouslySetInnerHTML={{ __html: qrSvg }}
+                  />
+                )}
               </div>
             )}
-          </dl>
 
-          {qrSvg && (
-            <div className="flex justify-center">
-              <div
-                className="rounded-2xl border border-[#dfddd8] bg-white p-3"
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
-            </div>
-          )}
+            <CopyField label="Receiving address" value={inv.receiving_address} />
+            <CopyField label="Payment link" value={inv.payment_uri} />
 
-          <CopyField label="Receiving address" value={inv.receiving_address} />
-          <CopyField label="Payment link" value={inv.payment_uri} />
-
-          <div className="flex flex-wrap gap-2">
-            <CopyButton
-              value={inv.checkout_url}
-              label="Copy checkout URL"
-              small
-            />
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => desktopApi.openExternal(inv.payment_uri)}
-            >
-              Open in wallet
-            </button>
-          </div>
-
-          <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-3.5 space-y-2.5 no-print">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
-              Manual payment status
-            </div>
             <div className="flex flex-wrap gap-2">
+              <CopyButton
+                value={inv.checkout_url}
+                label="Copy checkout URL"
+                small
+              />
               <button
                 type="button"
-                disabled={busy}
                 className="btn btn-secondary btn-sm"
-                onClick={() =>
-                  runAction(() =>
-                    desktopApi.simulatePayment({
-                      invoice_id: inv.id,
-                      amount_zatoshi: Math.max(
-                        1,
-                        Math.floor(inv.amount_zatoshi / 2),
-                      ),
-                      confirmations: 1,
-                    }),
-                  )
-                }
+                onClick={() => desktopApi.openExternal(inv.payment_uri)}
               >
-                Mark partial
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="btn btn-secondary btn-sm"
-                onClick={() =>
-                  runAction(() =>
-                    desktopApi.simulatePayment({
-                      invoice_id: inv.id,
-                      amount_zatoshi: Math.max(
-                        1,
-                        inv.amount_zatoshi - inv.received_zatoshi,
-                      ),
-                      confirmations: 0,
-                    }),
-                  )
-                }
-              >
-                Mark detected
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="btn btn-accent btn-sm"
-                onClick={() =>
-                  runAction(() =>
-                    desktopApi.simulatePayment({
-                      invoice_id: inv.id,
-                      amount_zatoshi: Math.max(
-                        1,
-                        inv.amount_zatoshi - inv.received_zatoshi,
-                      ),
-                      confirmations: 2,
-                    }),
-                  )
-                }
-              >
-                Mark paid
+                Open in wallet
               </button>
             </div>
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -517,7 +508,7 @@ function CreateInvoiceModal({
   const [currency, setCurrency] = useState(defaultCurrency || "KZT");
   const [extRef, setExtRef] = useState("");
   const [note, setNote] = useState("");
-  const [useLiveRate, setUseLiveRate] = useState(true);
+  const [expiryMinutes, setExpiryMinutes] = useState("15");
   const [lines, setLines] = useState<
     { product_id: string; name: string; unit_price: string; quantity: number }[]
   >([{ product_id: "", name: "", unit_price: "", quantity: 1 }]);
@@ -557,6 +548,7 @@ function CreateInvoiceModal({
             quantity: l.quantity,
           },
     );
+    const mins = Number(expiryMinutes);
     setBusy(true);
     try {
       const inv = await desktopApi.createInvoice({
@@ -565,10 +557,11 @@ function CreateInvoiceModal({
         external_reference: extRef || undefined,
         note: note || undefined,
         idempotency_key: crypto.randomUUID(),
-        use_live_rate: useLiveRate,
+        expires_in_seconds: Number.isFinite(mins) && mins >= 1 ? Math.round(mins * 60) : undefined,
       });
       setExtRef("");
       setNote("");
+      setExpiryMinutes("15");
       setLines([{ product_id: "", name: "", unit_price: "", quantity: 1 }]);
       onCreated(inv);
     } catch (err) {
@@ -581,7 +574,7 @@ function CreateInvoiceModal({
   return (
     <Modal open={open} title="Create invoice" onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid sm:grid-cols-2 gap-3.5">
+        <div className="grid sm:grid-cols-3 gap-3.5">
           <label className="field-label">
             Currency
             <select
@@ -603,6 +596,17 @@ function CreateInvoiceModal({
               value={extRef}
               onChange={(e) => setExtRef(e.target.value)}
               placeholder="ORDER-1042"
+            />
+          </label>
+          <label className="field-label">
+            Expiry (minutes)
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={1440}
+              value={expiryMinutes}
+              onChange={(e) => setExpiryMinutes(e.target.value)}
             />
           </label>
         </div>
@@ -717,11 +721,6 @@ function CreateInvoiceModal({
             placeholder="Displayed on the customer receipt"
           />
         </label>
-
-        <CheckboxField checked={useLiveRate} onChange={setUseLiveRate}>
-          Use live ZEC/{currency} exchange rate (falls back to your configured
-          default rate when offline)
-        </CheckboxField>
 
         <Alert>{error}</Alert>
 

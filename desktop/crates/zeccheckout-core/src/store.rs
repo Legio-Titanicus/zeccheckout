@@ -238,6 +238,42 @@ impl Store {
         Ok(cfg.clone())
     }
 
+    pub fn load_api_session(&self) -> CoreResult<crate::gateway::ApiSessionState> {
+        let c = self.lock();
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS api_session (
+               id INTEGER PRIMARY KEY CHECK (id = 1),
+               json TEXT NOT NULL
+             )",
+            [],
+        )?;
+        let json: Option<String> = c
+            .query_row("SELECT json FROM api_session WHERE id = 1", [], |r| r.get(0))
+            .optional()?;
+        match json {
+            Some(s) => Ok(serde_json::from_str(&s)?),
+            None => Ok(crate::gateway::ApiSessionState::default()),
+        }
+    }
+
+    pub fn save_api_session(&self, state: &crate::gateway::ApiSessionState) -> CoreResult<()> {
+        let json = serde_json::to_string(state)?;
+        let c = self.lock();
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS api_session (
+               id INTEGER PRIMARY KEY CHECK (id = 1),
+               json TEXT NOT NULL
+             )",
+            [],
+        )?;
+        c.execute(
+            "INSERT INTO api_session (id, json) VALUES (1, ?1)
+             ON CONFLICT(id) DO UPDATE SET json = excluded.json",
+            params![json],
+        )?;
+        Ok(())
+    }
+
     // ---- auth & sessions
 
     pub fn register(

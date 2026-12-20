@@ -219,10 +219,10 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            mode: AppMode::Local,
+            mode: AppMode::Remote,
             network: "testnet".into(),
-            gateway_url: "http://localhost".into(),
-            scanner_grpc_addr: "127.0.0.1:50051".into(),
+            gateway_url: "https://89-169-152-151.sslip.io/api/v1".into(),
+            scanner_grpc_addr: String::new(),
             repo_path: String::new(),
             fixed_rate_kzt_per_zec: "22500".into(),
             invoice_ttl_minutes: 15,

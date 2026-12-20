@@ -6,6 +6,7 @@ import {
   EyeOff,
   Globe,
   KeyRound,
+  Send,
   ShieldCheck,
   Store,
   Wallet as WalletIcon,
@@ -19,6 +20,8 @@ import type {
   AppConfig,
   Merchant,
   ServiceProbe,
+  TelegramLink,
+  TelegramStatus,
   Wallet,
   Webhook,
 } from "@/lib/types";
@@ -384,6 +387,8 @@ function BusinessSection({
 function IntegrationsSection() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [hooks, setHooks] = useState<Webhook[]>([]);
+  const [tg, setTg] = useState<TelegramStatus | null>(null);
+  const [tgLink, setTgLink] = useState<TelegramLink | null>(null);
   const [keyName, setKeyName] = useState("");
   const [hookUrl, setHookUrl] = useState("");
   const [newSecret, setNewSecret] = useState<{
@@ -393,12 +398,14 @@ function IntegrationsSection() {
   const [error, setError] = useState("");
 
   async function load() {
-    const [k, w] = await Promise.all([
+    const [k, w, t] = await Promise.all([
       desktopApi.apiKeys(),
       desktopApi.webhooks(),
+      desktopApi.telegram().catch(() => null),
     ]);
     setKeys(k.items);
     setHooks(w.items);
+    setTg(t);
   }
 
   useEffect(() => {
@@ -554,6 +561,85 @@ function IntegrationsSection() {
           </div>
         </section>
       </div>
+
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Send className="h-4 w-4 text-[#903e57]" />
+            <h2 className="font-head text-base font-bold text-[#1b2231]">
+              Telegram notifications
+            </h2>
+          </div>
+          {tg && (
+            <StatusPill status={tg.enabled ? "active" : "inactive"} />
+          )}
+        </div>
+        {!tg ? (
+          <p className="text-xs text-[#596476]">
+            Telegram status unavailable.
+          </p>
+        ) : !tg.enabled ? (
+          <p className="text-xs text-[#596476]">
+            Telegram bot notifications are not enabled on this server.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-[13px] text-[#596476]">
+              Linked chats: <strong className="text-[#1b2231]">{tg.linked_chats}</strong>
+              {tg.bot_username ? ` · @${tg.bot_username}` : ""}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  setError("");
+                  try {
+                    setTgLink(await desktopApi.linkTelegram());
+                    await load();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : String(err));
+                  }
+                }}
+              >
+                Link a chat
+              </button>
+              {tg.linked_chats > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={async () => {
+                    setError("");
+                    try {
+                      await desktopApi.unlinkTelegram();
+                      setTgLink(null);
+                      await load();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : String(err));
+                    }
+                  }}
+                >
+                  Unlink chats
+                </button>
+              )}
+            </div>
+            {tgLink && (
+              <div className="rounded-xl border border-[#dfddd8] bg-[#f8f6f2] p-4 space-y-2.5">
+                <CopyField label="One-time link code" value={tgLink.code} />
+                {tgLink.deep_link && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => desktopApi.openExternal(tgLink.deep_link)}
+                  >
+                    Open @{tgLink.bot_username || "bot"} in Telegram
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -612,71 +698,29 @@ function PreferencesSection({
         className="panel p-5 sm:p-6 space-y-4"
       >
         <h2 className="font-head text-base font-bold text-[#1b2231]">
-          Payment preferences
+          Payment gateway
         </h2>
-        <div className="grid sm:grid-cols-2 gap-3.5">
-          <label className="field-label">
-            Fallback rate (KZT / ZEC)
-            <input
-              className="input"
-              inputMode="decimal"
-              value={form.fixed_rate_kzt_per_zec}
-              onChange={(e) =>
-                setForm({ ...form, fixed_rate_kzt_per_zec: e.target.value })
-              }
-            />
-          </label>
-          <label className="field-label">
-            Invoice expiry (minutes)
-            <input
-              className="input"
-              type="number"
-              min={1}
-              max={1440}
-              value={form.invoice_ttl_minutes}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  invoice_ttl_minutes: Math.max(1, Number(e.target.value) || 15),
-                })
-              }
-            />
-          </label>
-        </div>
         <label className="field-label">
-          Required confirmations
+          Server URL
           <input
             className="input"
-            type="number"
-            min={1}
-            max={100}
-            value={form.required_confirmations}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                required_confirmations: Math.max(
-                  1,
-                  Number(e.target.value) || 1,
-                ),
-              })
-            }
-          />
-        </label>
-        <label className="field-label">
-          Gateway URL (optional)
-          <input
-            className="input"
+            type="url"
+            required
             value={form.gateway_url}
             onChange={(e) =>
               setForm({ ...form, gateway_url: e.target.value })
             }
-            placeholder="https://payments.example.com"
+            placeholder="https://89-169-152-151.sslip.io/api/v1"
           />
+          <span className="field-hint">
+            Accounts, invoices, products, and wallet status sync with this
+            server.
+          </span>
         </label>
         <Alert>{error}</Alert>
-        {saved && <Alert tone="success">Preferences saved.</Alert>}
+        {saved && <Alert tone="success">Server settings saved.</Alert>}
         <button type="submit" disabled={saving} className="btn btn-primary">
-          {saving ? "Saving…" : "Save preferences"}
+          {saving ? "Saving…" : "Save settings"}
         </button>
       </form>
 

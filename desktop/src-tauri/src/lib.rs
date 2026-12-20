@@ -1,17 +1,11 @@
-use std::sync::Mutex;
-
-use reqwest::Client;
 use serde::Serialize;
+use serde_json::{json, Value};
 use tauri::{Manager, State};
-use zeccheckout_core::gateway::{build_http_client, probe_services, proxy_api_request};
-use zeccheckout_core::pricing::fetch_coingecko_rate;
-use zeccheckout_core::repo::inspect_repo;
-use zeccheckout_core::store::Store;
-use zeccheckout_core::types::{
-    ApiKey, AppConfig, CreatedApiKey, CreatedWebhook, Invoice, InvoiceItemInput, ListResponse,
-    Merchant, PaymentRow, Product, PublicInvoice, RepoOverview, ServiceProbe, Session, Summary,
-    Wallet, Webhook,
+use zeccheckout_core::gateway::{
+    normalize_api_urls, probe_services, ApiClient, DEFAULT_API_BASE_URL,
 };
+use zeccheckout_core::store::Store;
+use zeccheckout_core::types::{AppConfig, InvoiceItemInput, ServiceProbe};
 use zeccheckout_core::zip321::qr_svg;
 use zeccheckout_core::CoreError;
 
@@ -34,224 +28,277 @@ type CmdResult<T> = Result<T, CmdError>;
 
 struct AppState {
     store: Store,
-    http: Client,
-    session_token: Mutex<Option<String>>,
+    api: ApiClient,
 }
 
 impl AppState {
-    fn token(&self) -> String {
-        self.session_token
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone()
-            .unwrap_or_default()
+    fn persist_session(&self) {
+        let _ = self.store.save_api_session(&self.api.snapshot_session());
     }
 
-    fn set_token(&self, token: Option<String>) {
-        *self.session_token.lock().unwrap_or_else(|p| p.into_inner()) = token;
+    fn capture_first_merchant(&self, session_json: &Value) {
+        if let Some(mid) = session_json
+            .get("workspaces")
+            .and_then(|w| w.as_array())
+            .and_then(|arr| arr.first())
+            .and_then(|ws| ws.get("merchant_id"))
+            .and_then(|v| v.as_str())
+        {
+            self.api.set_merchant_id(Some(mid.to_string()));
+        }
     }
 }
 
-// ---- Config & diagnostics
+fn enc(s: &str) -> String {
+    s.bytes()
+        .flat_map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                vec![b as char]
+            }
+            _ => format!("%{b:02X}").chars().collect(),
+        })
+        .collect()
+}
+
+// ---- Config & Health
 
 #[tauri::command]
 fn get_config(state: State<'_, AppState>) -> CmdResult<AppConfig> {
-    Ok(state.store.load_config()?)
+    let mut cfg = state.store.load_config()?;
+    if cfg.gateway_url.trim().is_empty() || cfg.gateway_url.contains("localhost") {
+        cfg.gateway_url = DEFAULT_API_BASE_URL.to_string();
+    }
+    Ok(cfg)
 }
 
 #[tauri::command]
-fn save_config(state: State<'_, AppState>, config: AppConfig) -> CmdResult<AppConfig> {
+fn save_config(state: State<'_, AppState>, mut config: AppConfig) -> CmdResult<AppConfig> {
+    let (_, api_base) = normalize_api_urls(&config.gateway_url);
+    config.gateway_url = api_base.clone();
+    state.api.set_base_url(&api_base);
     Ok(state.store.save_config(&config)?)
 }
 
 #[tauri::command]
 async fn probe_backend(state: State<'_, AppState>) -> CmdResult<Vec<ServiceProbe>> {
-    let cfg = state.store.load_config()?;
-    Ok(probe_services(&cfg.gateway_url, &cfg.scanner_grpc_addr).await)
+    Ok(probe_services(&state.api.base_url(), "").await)
 }
 
-#[tauri::command]
-fn get_repo_overview(state: State<'_, AppState>, custom_root: Option<String>) -> CmdResult<RepoOverview> {
-    let cfg = state.store.load_config()?;
-    let root = custom_root.unwrap_or(cfg.repo_path);
-    Ok(inspect_repo(&root))
-}
+// ---- Auth (`docs/openapi.yaml`: /auth/*)
 
 #[tauri::command]
-async fn proxy_remote(
-    state: State<'_, AppState>,
-    method: String,
-    path: String,
-    body: Option<serde_json::Value>,
-) -> CmdResult<serde_json::Value> {
-    let cfg = state.store.load_config()?;
-    Ok(proxy_api_request(&state.http, &cfg.gateway_url, &method, &path, body).await?)
-}
-
-// ---- Auth
-
-#[tauri::command]
-fn auth_register(
+async fn auth_register(
     state: State<'_, AppState>,
     email: String,
     password: String,
     name: String,
     business_name: String,
-) -> CmdResult<Session> {
-    let mut session = state
-        .store
-        .register(&email, &password, &name, &business_name)?;
-    state.set_token(session.token.take());
-    Ok(session)
+) -> CmdResult<Value> {
+    let res = state
+        .api
+        .post_json(
+            "/auth/register",
+            json!({
+                "email": email.trim(),
+                "password": password,
+                "name": name.trim(),
+                "business_name": business_name.trim(),
+            }),
+        )
+        .await?;
+    state.capture_first_merchant(&res);
+    state.persist_session();
+    Ok(res)
 }
 
 #[tauri::command]
-fn auth_login(state: State<'_, AppState>, email: String, password: String) -> CmdResult<Session> {
-    let mut session = state.store.login(&email, &password)?;
-    state.set_token(session.token.take());
-    Ok(session)
+async fn auth_login(
+    state: State<'_, AppState>,
+    email: String,
+    password: String,
+) -> CmdResult<Value> {
+    let res = state
+        .api
+        .post_json(
+            "/auth/login",
+            json!({
+                "email": email.trim(),
+                "password": password,
+            }),
+        )
+        .await?;
+    state.capture_first_merchant(&res);
+    state.persist_session();
+    Ok(res)
 }
 
 #[tauri::command]
-fn auth_logout(state: State<'_, AppState>) -> CmdResult<()> {
-    let tok = state.token();
-    if !tok.is_empty() {
-        let _ = state.store.logout(&tok);
-    }
-    state.set_token(None);
+async fn auth_logout(state: State<'_, AppState>) -> CmdResult<()> {
+    let _ = state.api.post_json("/auth/logout", json!({})).await;
+    state.api.clear_session();
+    state.persist_session();
     Ok(())
 }
 
 #[tauri::command]
-fn auth_me(state: State<'_, AppState>) -> CmdResult<Session> {
-    Ok(state.store.me(&state.token())?)
-}
-
-// ---- Merchant & Dashboard
-
-#[derive(Serialize)]
-struct MerchantPayload {
-    merchant: Merchant,
-    role: String,
-    network: String,
+async fn auth_logout_all(state: State<'_, AppState>) -> CmdResult<()> {
+    let _ = state.api.post_json("/auth/logout-all", json!({})).await;
+    state.api.clear_session();
+    state.persist_session();
+    Ok(())
 }
 
 #[tauri::command]
-fn get_merchant(state: State<'_, AppState>) -> CmdResult<MerchantPayload> {
-    let cfg = state.store.load_config()?;
-    let (merchant, role) = state.store.get_merchant(&state.token())?;
-    Ok(MerchantPayload {
-        merchant,
-        role,
-        network: cfg.network,
-    })
+async fn auth_me(state: State<'_, AppState>) -> CmdResult<Value> {
+    if !state.api.snapshot_session().has_auth() {
+        return Err(CoreError::Unauthorized("Sign in required".into()).into());
+    }
+    let res = state.api.get_json("/auth/me").await;
+    match res {
+        Ok(val) => {
+            state.capture_first_merchant(&val);
+            state.persist_session();
+            Ok(val)
+        }
+        Err(e) => {
+            if matches!(e, CoreError::Unauthorized(_)) {
+                state.api.clear_session();
+                state.persist_session();
+            }
+            Err(e.into())
+        }
+    }
+}
+
+// ---- Dashboard & Merchant
+
+#[tauri::command]
+async fn get_dashboard_summary(state: State<'_, AppState>) -> CmdResult<Value> {
+    let val = state.api.get_json("/dashboard/summary").await?;
+    state.persist_session();
+    Ok(val)
 }
 
 #[tauri::command]
-fn update_merchant(
+async fn list_recent_invoices(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state.api.get_json("/dashboard/recent-invoices").await?)
+}
+
+#[tauri::command]
+async fn list_payments(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state.api.get_json("/dashboard/payments").await?)
+}
+
+#[tauri::command]
+async fn get_merchant(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state.api.get_json("/merchant").await?)
+}
+
+#[tauri::command]
+async fn update_merchant(
     state: State<'_, AppState>,
     name: String,
     description: String,
     email: String,
     default_currency: String,
-) -> CmdResult<Merchant> {
-    Ok(state
-        .store
-        .update_merchant(&state.token(), &name, &description, &email, &default_currency)?)
-}
-
-#[derive(Serialize)]
-struct DashboardPayload {
-    summary: Summary,
-    wallet: Option<Wallet>,
-}
-
-#[tauri::command]
-fn get_dashboard_summary(state: State<'_, AppState>) -> CmdResult<DashboardPayload> {
-    let (summary, wallet) = state.store.dashboard_summary(&state.token())?;
-    Ok(DashboardPayload { summary, wallet })
-}
-
-#[tauri::command]
-fn list_payments(state: State<'_, AppState>) -> CmdResult<ListResponse<PaymentRow>> {
-    Ok(state.store.list_payments(&state.token())?)
+) -> CmdResult<Value> {
+    let mut payload = serde_json::Map::new();
+    payload.insert("name".into(), json!(name.trim()));
+    payload.insert("description".into(), json!(description.trim()));
+    if !email.trim().is_empty() {
+        payload.insert("email".into(), json!(email.trim()));
+    }
+    payload.insert("default_currency".into(), json!(default_currency.trim().to_ascii_uppercase()));
+    let res = state.api.patch_json("/merchant", Value::Object(payload)).await?;
+    Ok(res.get("merchant").cloned().unwrap_or(res))
 }
 
 // ---- Wallet
 
-#[derive(Serialize)]
-struct WalletPayload {
-    wallet: Option<Wallet>,
-    network: String,
+#[tauri::command]
+async fn get_wallet(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state.api.get_json("/wallet").await?)
 }
 
 #[tauri::command]
-fn get_wallet(state: State<'_, AppState>) -> CmdResult<WalletPayload> {
-    let cfg = state.store.load_config()?;
-    let wallet = state.store.get_wallet(&state.token())?;
-    Ok(WalletPayload {
-        wallet,
-        network: cfg.network,
-    })
-}
-
-#[tauri::command]
-fn connect_wallet(
+async fn connect_wallet(
     state: State<'_, AppState>,
     ufvk: String,
     consent: bool,
     birthday_height: Option<u64>,
-) -> CmdResult<Wallet> {
-    Ok(state
-        .store
-        .connect_wallet(&state.token(), &ufvk, consent, birthday_height)?)
+) -> CmdResult<Value> {
+    let mut body = serde_json::Map::new();
+    body.insert("ufvk".into(), json!(ufvk.trim()));
+    body.insert("consent".into(), json!(consent));
+    if let Some(h) = birthday_height {
+        body.insert("birthday_height".into(), json!(h));
+    }
+    let res = state
+        .api
+        .post_json("/wallet/connect", Value::Object(body))
+        .await?;
+    Ok(res.get("wallet").cloned().unwrap_or(res))
 }
 
 #[tauri::command]
-fn disconnect_wallet(state: State<'_, AppState>) -> CmdResult<()> {
-    Ok(state.store.disconnect_wallet(&state.token())?)
+async fn disconnect_wallet(state: State<'_, AppState>) -> CmdResult<()> {
+    let _ = state.api.post_json("/wallet/disconnect", json!({})).await?;
+    Ok(())
 }
 
 // ---- Products
 
 #[tauri::command]
-fn list_products(
+async fn list_products(
     state: State<'_, AppState>,
     query: Option<String>,
     active: Option<bool>,
-) -> CmdResult<ListResponse<Product>> {
-    Ok(state
-        .store
-        .list_products(&state.token(), query.as_deref(), active)?)
+) -> CmdResult<Value> {
+    let mut params = Vec::new();
+    if let Some(q) = query.filter(|s| !s.trim().is_empty()) {
+        params.push(format!("q={}", enc(q.trim())));
+    }
+    if let Some(a) = active {
+        params.push(format!("active={a}"));
+    }
+    let path = if params.is_empty() {
+        "/products".to_string()
+    } else {
+        format!("/products?{}", params.join("&"))
+    };
+    Ok(state.api.get_json(&path).await?)
 }
 
 #[tauri::command]
-fn get_product(state: State<'_, AppState>, id: String) -> CmdResult<Product> {
-    Ok(state.store.get_product(&state.token(), &id)?)
+async fn get_product(state: State<'_, AppState>, id: String) -> CmdResult<Value> {
+    Ok(state.api.get_json(&format!("/products/{}", enc(&id))).await?)
 }
 
 #[tauri::command]
-fn create_product(
+async fn create_product(
     state: State<'_, AppState>,
     name: String,
     description: String,
     price: String,
     currency: String,
     image_url: Option<String>,
-) -> CmdResult<Product> {
-    Ok(state.store.create_product(
-        &state.token(),
-        &name,
-        &description,
-        &price,
-        &currency,
-        image_url.as_deref(),
-    )?)
+) -> CmdResult<Value> {
+    let mut body = serde_json::Map::new();
+    body.insert("name".into(), json!(name.trim()));
+    if !description.trim().is_empty() {
+        body.insert("description".into(), json!(description.trim()));
+    }
+    body.insert("price".into(), json!(price.trim()));
+    body.insert("currency".into(), json!(currency.trim().to_ascii_uppercase()));
+    if let Some(url) = image_url.filter(|s| !s.trim().is_empty()) {
+        body.insert("image_url".into(), json!(url.trim()));
+    }
+    Ok(state.api.post_json("/products", Value::Object(body)).await?)
 }
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-fn update_product(
+async fn update_product(
     state: State<'_, AppState>,
     id: String,
     name: Option<String>,
@@ -260,37 +307,52 @@ fn update_product(
     currency: Option<String>,
     image_url: Option<String>,
     is_active: Option<bool>,
-) -> CmdResult<Product> {
-    Ok(state.store.update_product(
-        &state.token(),
-        &id,
-        name.as_deref(),
-        description.as_deref(),
-        price.as_deref(),
-        currency.as_deref(),
-        image_url.as_deref(),
-        is_active,
-    )?)
+) -> CmdResult<Value> {
+    let mut body = serde_json::Map::new();
+    if let Some(v) = name {
+        body.insert("name".into(), json!(v.trim()));
+    }
+    if let Some(v) = description {
+        body.insert("description".into(), json!(v.trim()));
+    }
+    if let Some(v) = price {
+        body.insert("price".into(), json!(v.trim()));
+    }
+    if let Some(v) = currency {
+        body.insert("currency".into(), json!(v.trim().to_ascii_uppercase()));
+    }
+    if let Some(v) = image_url {
+        body.insert("image_url".into(), json!(v.trim()));
+    }
+    if let Some(v) = is_active {
+        body.insert("is_active".into(), json!(v));
+    }
+    Ok(state
+        .api
+        .patch_json(&format!("/products/{}", enc(&id)), Value::Object(body))
+        .await?)
 }
 
 #[tauri::command]
-fn deactivate_product(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    Ok(state.store.deactivate_product(&state.token(), &id)?)
+async fn deactivate_product(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let _ = state.api.delete(&format!("/products/{}", enc(&id))).await?;
+    Ok(())
 }
 
-// ---- Invoices & Checkout
+// ---- Invoices & Public Checkout
 
 #[tauri::command]
-fn list_invoices(
-    state: State<'_, AppState>,
-    status: Option<String>,
-) -> CmdResult<ListResponse<Invoice>> {
-    Ok(state.store.list_invoices(&state.token(), status.as_deref())?)
+async fn list_invoices(state: State<'_, AppState>, status: Option<String>) -> CmdResult<Value> {
+    let path = match status.filter(|s| !s.trim().is_empty()) {
+        Some(s) => format!("/invoices?status={}", enc(s.trim())),
+        None => "/invoices".to_string(),
+    };
+    Ok(state.api.get_json(&path).await?)
 }
 
 #[tauri::command]
-fn get_invoice(state: State<'_, AppState>, id: String) -> CmdResult<Invoice> {
-    Ok(state.store.get_invoice(&state.token(), &id)?)
+async fn get_invoice(state: State<'_, AppState>, id: String) -> CmdResult<Value> {
+    Ok(state.api.get_json(&format!("/invoices/{}", enc(&id))).await?)
 }
 
 #[tauri::command]
@@ -301,53 +363,79 @@ async fn create_invoice(
     external_reference: Option<String>,
     note: Option<String>,
     idempotency_key: Option<String>,
-    use_live_rate: Option<bool>,
-) -> CmdResult<Invoice> {
-    let rate_override = if use_live_rate.unwrap_or(false) {
-        let cur = match currency.as_deref() {
-            Some(c) if !c.trim().is_empty() => c.to_string(),
-            _ => state.store.get_merchant(&state.token())?.0.default_currency,
-        };
-        fetch_coingecko_rate(&cur).await.ok()
-    } else {
-        None
+    expires_in_seconds: Option<u32>,
+) -> CmdResult<Value> {
+    // Strict JSON schema per docs/openapi.yaml (unknown fields return 422)
+    let strict_items: Vec<Value> = items
+        .into_iter()
+        .map(|it| {
+            if let Some(pid) = it.product_id.filter(|s| !s.trim().is_empty()) {
+                json!({
+                    "product_id": pid.trim(),
+                    "quantity": it.quantity,
+                })
+            } else {
+                json!({
+                    "name": it.name.unwrap_or_default().trim().to_string(),
+                    "unit_price": it.unit_price.unwrap_or_default().trim().to_string(),
+                    "quantity": it.quantity,
+                })
+            }
+        })
+        .collect();
+
+    let mut body = serde_json::Map::new();
+    body.insert("items".into(), Value::Array(strict_items));
+    if let Some(cur) = currency.filter(|s| !s.trim().is_empty()) {
+        body.insert("currency".into(), json!(cur.trim().to_ascii_uppercase()));
+    }
+    if let Some(ext) = external_reference.filter(|s| !s.trim().is_empty()) {
+        body.insert("external_reference".into(), json!(ext.trim()));
+    }
+    if let Some(n) = note.filter(|s| !s.trim().is_empty()) {
+        body.insert("note".into(), json!(n.trim()));
+    }
+    if let Some(exp) = expires_in_seconds.filter(|&s| s >= 60) {
+        body.insert("expires_in_seconds".into(), json!(exp));
+    }
+
+    let headers = match idempotency_key.filter(|s| !s.trim().is_empty()) {
+        Some(k) => vec![("Idempotency-Key".to_string(), k.trim().to_string())],
+        None => Vec::new(),
     };
-    Ok(state.store.create_invoice(
-        &state.token(),
-        &items,
-        currency.as_deref(),
-        external_reference.as_deref(),
-        note.as_deref(),
-        idempotency_key.as_deref(),
-        rate_override,
-    )?)
+    Ok(state
+        .api
+        .post_json_with_headers("/invoices", Value::Object(body), &headers)
+        .await?)
 }
 
 #[tauri::command]
-fn cancel_invoice(state: State<'_, AppState>, id: String) -> CmdResult<Invoice> {
-    Ok(state.store.cancel_invoice(&state.token(), &id)?)
+async fn cancel_invoice(state: State<'_, AppState>, id: String) -> CmdResult<Value> {
+    Ok(state
+        .api
+        .post_json(&format!("/invoices/{}/cancel", enc(&id)), json!({}))
+        .await?)
 }
 
 #[tauri::command]
-fn simulate_payment_event(
-    state: State<'_, AppState>,
-    invoice_id: String,
-    amount_zatoshi: i64,
-    confirmations: i64,
-    pool: Option<String>,
-) -> CmdResult<Invoice> {
-    Ok(state.store.record_payment(
-        &state.token(),
-        &invoice_id,
-        amount_zatoshi,
-        confirmations,
-        pool.as_deref().unwrap_or("orchard"),
-    )?)
+async fn get_public_checkout(state: State<'_, AppState>, token: String) -> CmdResult<Value> {
+    Ok(state
+        .api
+        .get_json(&format!("/public/checkout/{}", enc(&token)))
+        .await?)
 }
 
 #[tauri::command]
-fn get_public_checkout(state: State<'_, AppState>, token: String) -> CmdResult<PublicInvoice> {
-    Ok(state.store.get_public_checkout(&token)?)
+async fn get_public_checkout_status(state: State<'_, AppState>, token: String) -> CmdResult<Value> {
+    Ok(state
+        .api
+        .get_json(&format!("/public/checkout/{}/status", enc(&token)))
+        .await?)
+}
+
+#[tauri::command]
+async fn get_checkout_qr(state: State<'_, AppState>, token: String) -> CmdResult<String> {
+    Ok(state.api.fetch_qr_data_url(&token).await?)
 }
 
 #[tauri::command]
@@ -355,45 +443,78 @@ fn render_qr_svg(content: String, size: Option<u32>) -> CmdResult<String> {
     Ok(qr_svg(&content, size.unwrap_or(224))?)
 }
 
-#[tauri::command]
-async fn fetch_spot_rate(currency: String) -> CmdResult<(String, String)> {
-    Ok(fetch_coingecko_rate(&currency).await?)
-}
-
-// ---- Integrations
+// ---- Integrations (API keys, Webhooks, Telegram)
 
 #[tauri::command]
-fn list_api_keys(state: State<'_, AppState>) -> CmdResult<ListResponse<ApiKey>> {
-    Ok(state.store.list_api_keys(&state.token())?)
+async fn list_api_keys(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state.api.get_json("/integrations/api-keys").await?)
 }
 
 #[tauri::command]
-fn create_api_key(state: State<'_, AppState>, name: String) -> CmdResult<CreatedApiKey> {
-    Ok(state.store.create_api_key(&state.token(), &name)?)
+async fn create_api_key(state: State<'_, AppState>, name: String) -> CmdResult<Value> {
+    Ok(state
+        .api
+        .post_json("/integrations/api-keys", json!({ "name": name.trim() }))
+        .await?)
 }
 
 #[tauri::command]
-fn revoke_api_key(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    Ok(state.store.revoke_api_key(&state.token(), &id)?)
+async fn revoke_api_key(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let _ = state
+        .api
+        .delete(&format!("/integrations/api-keys/{}", enc(&id)))
+        .await?;
+    Ok(())
 }
 
 #[tauri::command]
-fn list_webhooks(state: State<'_, AppState>) -> CmdResult<ListResponse<Webhook>> {
-    Ok(state.store.list_webhooks(&state.token())?)
+async fn list_webhooks(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state.api.get_json("/integrations/webhooks").await?)
 }
 
 #[tauri::command]
-fn create_webhook(
+async fn create_webhook(
     state: State<'_, AppState>,
     url: String,
     events: Vec<String>,
-) -> CmdResult<CreatedWebhook> {
-    Ok(state.store.create_webhook(&state.token(), &url, &events)?)
+) -> CmdResult<Value> {
+    let mut body = serde_json::Map::new();
+    body.insert("url".into(), json!(url.trim()));
+    if !events.is_empty() {
+        body.insert("events".into(), json!(events));
+    }
+    Ok(state
+        .api
+        .post_json("/integrations/webhooks", Value::Object(body))
+        .await?)
 }
 
 #[tauri::command]
-fn delete_webhook(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    Ok(state.store.delete_webhook(&state.token(), &id)?)
+async fn delete_webhook(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let _ = state
+        .api
+        .delete(&format!("/integrations/webhooks/{}", enc(&id)))
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_telegram_status(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state.api.get_json("/integrations/telegram").await?)
+}
+
+#[tauri::command]
+async fn link_telegram(state: State<'_, AppState>) -> CmdResult<Value> {
+    Ok(state
+        .api
+        .post_json("/integrations/telegram/link", json!({}))
+        .await?)
+}
+
+#[tauri::command]
+async fn unlink_telegram(state: State<'_, AppState>) -> CmdResult<()> {
+    let _ = state.api.delete("/integrations/telegram").await?;
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -405,30 +526,36 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::path::PathBuf::from(".local"));
-            let db_path = data_dir.join("zeccheckout-desktop.sqlite");
-            let store = Store::open(db_path).expect("failed to initialize SQLite store");
-            let http = build_http_client().expect("failed to build HTTP client");
-            app.manage(AppState {
-                store,
-                http,
-                session_token: Mutex::new(None),
-            });
+            let db_path = data_dir.join("tally-config.sqlite");
+            let store = Store::open(db_path).expect("failed to initialize config store");
+            let cfg = store.load_config().unwrap_or_default();
+            let initial_url = if cfg.gateway_url.trim().is_empty()
+                || cfg.gateway_url.contains("localhost")
+            {
+                DEFAULT_API_BASE_URL.to_string()
+            } else {
+                cfg.gateway_url
+            };
+            let saved_session = store.load_api_session().unwrap_or_default();
+            let api = ApiClient::new(&initial_url, saved_session)
+                .expect("failed to initialize API client");
+            app.manage(AppState { store, api });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
             probe_backend,
-            get_repo_overview,
-            proxy_remote,
             auth_register,
             auth_login,
             auth_logout,
+            auth_logout_all,
             auth_me,
+            get_dashboard_summary,
+            list_recent_invoices,
+            list_payments,
             get_merchant,
             update_merchant,
-            get_dashboard_summary,
-            list_payments,
             get_wallet,
             connect_wallet,
             disconnect_wallet,
@@ -441,17 +568,20 @@ pub fn run() {
             get_invoice,
             create_invoice,
             cancel_invoice,
-            simulate_payment_event,
             get_public_checkout,
+            get_public_checkout_status,
+            get_checkout_qr,
             render_qr_svg,
-            fetch_spot_rate,
             list_api_keys,
             create_api_key,
             revoke_api_key,
             list_webhooks,
             create_webhook,
             delete_webhook,
+            get_telegram_status,
+            link_telegram,
+            unlink_telegram,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Tally ZecCheckout Desktop");
+        .expect("error while running Tally");
 }

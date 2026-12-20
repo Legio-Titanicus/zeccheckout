@@ -78,14 +78,14 @@ export interface Invoice {
   received_zec: string;
   receiving_address: string;
   payment_uri: string;
-  network: string;
+  network?: string;
   status: InvoiceStatus;
   expires_at: string;
   paid_at: string | null;
   created_at: string;
   confirmations: number;
   checkout_url: string;
-  items: InvoiceItem[];
+  items?: InvoiceItem[];
 }
 
 export interface PublicInvoice {
@@ -102,23 +102,34 @@ export interface PublicInvoice {
   required_confirmations: number;
   receiving_address: string;
   payment_uri: string;
-  network: string;
+  network?: string;
   note: string;
   expires_at: string;
   paid_at: string | null;
   items: InvoiceItem[];
 }
 
+export interface CheckoutStatus {
+  invoice_id: string;
+  status: InvoiceStatus;
+  amount_zec: string;
+  received_zec: string;
+  confirmations: number;
+  required_confirmations: number;
+  expires_at: string;
+  paid_at: string | null;
+}
+
 export interface Wallet {
   id: string;
-  provider: string;
-  network: string;
+  provider?: string;
+  network?: string;
   status: "syncing" | "synced" | "error" | "disconnected";
   last_sync_height: number | null;
   last_sync_at: string | null;
-  chain_tip: number | null;
-  birthday_height: number | null;
-  key_fingerprint: string | null;
+  chain_tip?: number | null;
+  birthday_height?: number | null;
+  key_fingerprint?: string | null;
   created_at: string;
 }
 
@@ -137,10 +148,8 @@ export interface PaymentRow {
   invoice_id: string | null;
   transaction_id: string;
   pool: string;
-  amount_zatoshi: number;
   amount_zec: string;
   confirmations: number;
-  block_height: number;
   status: string;
   detected_at: string;
 }
@@ -165,6 +174,19 @@ export interface Webhook {
   secret?: string;
 }
 
+export interface TelegramStatus {
+  enabled: boolean;
+  bot_username: string;
+  linked_chats: number;
+}
+
+export interface TelegramLink {
+  code: string;
+  expires_at: string;
+  bot_username: string;
+  deep_link: string;
+}
+
 export interface ListResponse<T> {
   items: T[];
   total: number;
@@ -186,22 +208,4 @@ export interface ServiceProbe {
   target: string;
   ok: boolean;
   detail: string;
-}
-
-export interface RepoFolder {
-  name: string;
-  path: string;
-  stack: string;
-  role: string;
-  file_count: number;
-  exists: boolean;
-}
-
-export interface RepoOverview {
-  root: string;
-  valid: boolean;
-  folders: RepoFolder[];
-  proto_services: string[];
-  migrations: string[];
-  web_routes: string[];
 }

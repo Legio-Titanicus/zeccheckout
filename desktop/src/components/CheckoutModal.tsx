@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleCheck, Clock3, ShieldCheck, Wallet } from "lucide-react";
+import { CircleCheck, Clock3, Radio, ShieldCheck, Wallet } from "lucide-react";
 import { amount, fmtDate, mmss, subZec } from "@/lib/format";
 import { desktopApi } from "@/lib/tauri";
 import type { PublicInvoice } from "@/lib/types";
@@ -15,6 +15,7 @@ export function CheckoutModal({
   onClose: () => void;
 }) {
   const [bill, setBill] = useState<PublicInvoice | null>(null);
+  const [qrImg, setQrImg] = useState("");
   const [qrSvg, setQrSvg] = useState("");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -23,13 +24,20 @@ export function CheckoutModal({
     if (!open || !token) return;
     let active = true;
     setError("");
+    setQrImg("");
+    setQrSvg("");
     desktopApi
       .publicCheckout(token)
       .then(async (b) => {
         if (!active) return;
         setBill(b);
-        const svg = await desktopApi.renderQrSvg(b.payment_uri, 204);
-        if (active) setQrSvg(svg);
+        try {
+          const dataUrl = await desktopApi.checkoutQr(token);
+          if (active) setQrImg(dataUrl);
+        } catch {
+          const svg = await desktopApi.renderQrSvg(b.payment_uri, 204);
+          if (active) setQrSvg(svg);
+        }
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e.message : String(e));
@@ -39,6 +47,26 @@ export function CheckoutModal({
     };
   }, [open, token]);
 
+  // Poll /public/checkout/{token}/status every 4s while awaiting confirmations
+  useEffect(() => {
+    if (!open || !token || !bill) return;
+    const terminal = ["paid", "overpaid", "expired", "cancelled", "review_required"].includes(
+      bill.status,
+    );
+    const id = setInterval(
+      () => {
+        desktopApi
+          .publicCheckoutStatus(token)
+          .then((st) => {
+            setBill((prev) => (prev ? { ...prev, ...st } : prev));
+          })
+          .catch(() => {});
+      },
+      terminal ? 20000 : 4000,
+    );
+    return () => clearInterval(id);
+  }, [open, token, bill?.status]);
+
   useEffect(() => {
     if (!bill) return;
     const end = Date.parse(bill.expires_at);
@@ -46,9 +74,10 @@ export function CheckoutModal({
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [bill]);
+  }, [bill?.expires_at]);
 
   const paid = bill?.status === "paid" || bill?.status === "overpaid";
+  const waiting = bill?.status === "detected" || bill?.status === "confirming";
   const payable = bill?.status === "pending" || bill?.status === "underpaid";
   const partial = bill?.status === "underpaid";
   const due = bill
@@ -134,14 +163,38 @@ export function CheckoutModal({
                     </span>
                   )}
                 </div>
+              ) : waiting ? (
+                <div className="flex flex-col items-center text-center gap-3 py-8 w-full">
+                  <Radio className="h-10 w-10 text-[#903e57]" />
+                  <h3 className="font-head text-lg font-bold text-[#1b2231]">
+                    Waiting for confirmation
+                  </h3>
+                  <progress
+                    className="w-48 h-2 accent-[#131b29]"
+                    max={Math.max(1, bill.required_confirmations)}
+                    value={bill.confirmations}
+                  />
+                  <p className="text-xs text-[#596476]">
+                    {bill.confirmations} of {bill.required_confirmations}{" "}
+                    confirmations.
+                  </p>
+                </div>
               ) : (
                 <>
-                  {qrSvg && (
+                  {qrImg ? (
+                    <div className="rounded-2xl border border-[#dfddd8] bg-white p-3 shadow-sm">
+                      <img
+                        src={qrImg}
+                        alt="Scan with a Zcash wallet to pay"
+                        className="h-[204px] w-[204px] block"
+                      />
+                    </div>
+                  ) : qrSvg ? (
                     <div
                       className="rounded-2xl border border-[#dfddd8] bg-white p-3 shadow-sm"
                       dangerouslySetInnerHTML={{ __html: qrSvg }}
                     />
-                  )}
+                  ) : null}
                   <button
                     type="button"
                     className="btn btn-primary w-full"
