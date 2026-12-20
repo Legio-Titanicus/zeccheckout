@@ -1,0 +1,49 @@
+.ai-acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--ai-dur, 300ms) var(--ai-ease-out);
+}
+
+.ai-acc-panel.is-open {
+  grid-template-rows: 1fr;
+}
+
+.ai-acc-panel > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Rotating plus: the plus turns into a cross. */
+.ai-plus-icon {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  transition: transform var(--ai-dur, 300ms) var(--ai-ease-out);
+}
+
+.ai-plus-icon::before,
+.ai-plus-icon::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: currentColor;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.ai-plus-icon::before {
+  width: 16px;
+  height: 2px;
+}
+
+.ai-plus-icon::after {
+  width: 2px;
+  height: 16px;
+}
+
+.ai-acc-item.is-open .ai-plus-icon {
+  transform: rotate(135deg);
+  color: var(--ai-focus);
+}

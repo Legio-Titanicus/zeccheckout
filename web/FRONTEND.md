@@ -29,3 +29,7 @@ Allow 20 seconds for the value proposition on /, 25 seconds for /settings/wallet
 ## Design
 
 English interface. Change the name and logo in lib/brand.ts, favicon in app/icon.svg and palette in app/globals.css. Manrope and Inter are self-hosted. The Slide Icon Button, Shine Button and Lift Card in components/archi.tsx and components/archi.css adapt the requested ARCHI UI components from https://github.com/trsvar4i/archi-ui/tree/4a24b1b340f058ed8e4bb0210bee949a1d0985ce/src/components. The upstream registry identifies them as original ARCHI UI work. The package is marked UNLICENSED. Confirm redistribution rights with the owner before publishing.
+
+## Landing motion
+
+The landing page uses a CSS receipt printer, SVG linework and a sticky product walkthrough. Users can select a step directly. Short screens and reduced-motion preferences get an unpinned walkthrough. The FAQ adapts the Rotating Plus Accordion from the ARCHI UI revision above. The displayed order and JSON bodies are examples only. Previewing the standalone web server without the API leaves the network label blank because /api/v1/public/config is unavailable.
