@@ -88,6 +88,7 @@ Set `TELEGRAM_BOT_TOKEN`. In **Settings → Integrations → Telegram** press *L
 ## Operations
 * `scripts/backup.sh` — `pg_dump` + SQLite **online backup** of the scanner state + secrets; `scripts/restore-check.sh DIR` restores it into a scratch Postgres and integrity-checks the SQLite files without touching the live stack.
 * Production on Rocky Linux 10 with TLS, images from a registry: [`docs/DEPLOY-ROCKY.md`](docs/DEPLOY-ROCKY.md).
+* REST API specification (OpenAPI 3.1, every endpoint, auth, roles, errors, webhooks): [`docs/openapi.yaml`](docs/openapi.yaml). Validated with `openapi-spec-validator` and checked against live responses.
 * Health: `/healthz`, `/readyz` (Postgres + scanner), container healthchecks on every service.
 
 ## Tests

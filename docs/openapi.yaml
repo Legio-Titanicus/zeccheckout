@@ -1,0 +1,877 @@
+openapi: 3.1.0
+info:
+  title: ZecCheckout API
+  version: "1.0.0"
+  summary: Non-custodial Zcash payment gateway (testnet).
+  description: |
+    REST API of ZecCheckout. All paths live under `/api/v1`; the server is only reachable through the nginx reverse proxy.
+
+    **Money.** Prices are decimal strings in the merchant's fiat currency (KZT by default). ZEC amounts are decimal strings with up to 8 places (`amount_zec`) and integers in zatoshi (`amount_zatoshi`, 1 ZEC = 100 000 000). The ZEC amount and exchange rate are locked when an invoice is created.
+
+    **Authentication.** Two ways:
+    * *Browser session* (`cookieAuth`): `POST /auth/login` or `/auth/register` set the HttpOnly cookies `zc_access` (15 min) and `zc_refresh` (path `/api/v1/auth`, rotated on every refresh) and the readable cookie `zc_csrf`. Every state-changing request must carry the `Origin` header of the site and `X-CSRF-Token` equal to the `zc_csrf` cookie, otherwise 403.
+    * *API key* (`apiKey`): `Authorization: Bearer zck_…`, created in Settings → Integrations (shown once). No cookies, no CSRF. Keys have cashier rights and only reach: `GET/POST /invoices`, `GET /invoices/{id}`, `GET /products`, `GET /products/{id}`.
+
+    **Roles** (a user can belong to several merchants; pick one with `X-Merchant-ID`, default is the first membership): `viewer` < `cashier` < `manager` < `admin`. The minimum role is shown per operation.
+
+    **Errors.** Non-2xx responses are `{"error": "message"}`. 401 unauthenticated, 403 forbidden / CSRF / cross-origin, 404 unknown or other merchant's object, 409 conflict, 422 validation, 429 rate limited (`Retry-After`), 503 dependency unavailable. Request bodies are strict JSON: unknown fields are rejected (422), max 1 MiB.
+
+    **Webhooks.** A merchant endpoint receives `POST` with a JSON event (see the `invoiceEvent` webhook below), signed with HMAC-SHA256 over `"<timestamp>.<raw body>"` using the endpoint secret. Retries with backoff until a 2xx answer.
+  license:
+    name: See repository README
+servers:
+  - url: https://89-169-152-151.sslip.io/api/v1
+    description: Demo deployment (Zcash testnet)
+  - url: http://localhost/api/v1
+    description: Local docker compose
+tags:
+  - name: Auth
+  - name: Dashboard
+  - name: Merchant
+  - name: Wallet
+  - name: Products
+  - name: Invoices
+  - name: Public checkout
+  - name: Integrations
+  - name: Health
+security:
+  - cookieAuth: []
+  - apiKey: []
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a user and create their merchant
+      security: []
+      description: Rate limited. Creates the user, a merchant (workspace) with the `admin` role and a session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name, business_name]
+              additionalProperties: false
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, minLength: 10, description: "Argon2id-hashed server side; weak passwords give 422"}
+                name: {type: string}
+                business_name: {type: string}
+      responses:
+        "201": {$ref: "#/components/responses/Session"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email: {type: string, format: email}
+                password: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/Session"}
+        "401": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token and issue a new access token
+      security: [{csrf: []}]
+      description: Uses the `zc_refresh` cookie; needs `X-CSRF-Token`. The old refresh token stops working.
+      responses:
+        "200": {$ref: "#/components/responses/Session"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: End this session
+      security: [{csrf: []}]
+      responses:
+        "204": {description: "Session cookies cleared, refresh token revoked"}
+        "403": {$ref: "#/components/responses/Error"}
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke every session of the user
+      security: [{cookieAuth: []}]
+      responses:
+        "204": {description: All refresh tokens revoked}
+        "401": {$ref: "#/components/responses/Error"}
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user and memberships
+      security: [{cookieAuth: []}]
+      responses:
+        "200": {$ref: "#/components/responses/Session"}
+        "401": {$ref: "#/components/responses/Error"}
+
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      summary: Totals and wallet status (viewer)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: {$ref: "#/components/schemas/Summary"}
+                  wallet: {$ref: "#/components/schemas/Wallet"}
+        "401": {$ref: "#/components/responses/Error"}
+  /dashboard/recent-invoices:
+    get:
+      tags: [Dashboard]
+      summary: Ten most recent invoices (viewer)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200": {description: Invoices, content: {application/json: {schema: {$ref: "#/components/schemas/InvoiceList"}}}}
+  /dashboard/payments:
+    get:
+      tags: [Dashboard]
+      summary: Twenty most recent detected payments (viewer)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200":
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/PaymentRow"}}
+                  total: {type: integer}
+
+  /merchant:
+    get:
+      tags: [Merchant]
+      summary: Merchant profile, your role and the network (viewer)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200":
+          description: Merchant
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  merchant: {$ref: "#/components/schemas/Merchant"}
+                  role: {$ref: "#/components/schemas/Role"}
+                  network: {$ref: "#/components/schemas/Network"}
+    patch:
+      tags: [Merchant]
+      summary: Update the merchant profile (admin)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string}
+                description: {type: string}
+                email: {type: string, format: email}
+                default_currency: {type: string, example: KZT}
+      responses:
+        "200":
+          description: Updated
+          content: {application/json: {schema: {type: object, properties: {merchant: {$ref: "#/components/schemas/Merchant"}}}}}
+        "422": {$ref: "#/components/responses/Error"}
+
+  /wallet/connect:
+    post:
+      tags: [Wallet]
+      summary: Connect a view-only wallet by Unified Full Viewing Key (admin)
+      description: |
+        The UFVK goes only to the private scanner service; it is never echoed in responses or logged. `consent` must be true. A UFVK can be connected to one merchant only. The server cannot spend funds with a viewing key.
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ufvk, consent]
+              additionalProperties: false
+              properties:
+                ufvk: {type: string, description: "uviewtest1… on testnet"}
+                consent: {type: boolean}
+                birthday_height: {type: integer, minimum: 0, description: "Block height to start scanning from; 0 = recent"}
+      responses:
+        "201":
+          description: Connected
+          content: {application/json: {schema: {type: object, properties: {wallet: {$ref: "#/components/schemas/Wallet"}}}}}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /wallet:
+    get:
+      tags: [Wallet]
+      summary: Wallet connection and sync status (viewer)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200": {$ref: "#/components/responses/WalletStatus"}
+  /wallet/status:
+    get:
+      tags: [Wallet]
+      summary: Alias of GET /wallet
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200": {$ref: "#/components/responses/WalletStatus"}
+  /wallet/disconnect:
+    post:
+      tags: [Wallet]
+      summary: Disconnect the wallet (admin)
+      description: Existing invoices stay readable; new invoices cannot be created until a wallet is connected.
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "204": {description: Disconnected}
+
+  /products:
+    get:
+      tags: [Products]
+      summary: List products (viewer; API key allowed)
+      parameters:
+        - {$ref: "#/components/parameters/MerchantID"}
+        - {name: q, in: query, schema: {type: string}, description: Name search}
+        - {name: active, in: query, schema: {type: boolean}}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Offset"}
+      responses:
+        "200":
+          description: Products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Product"}}
+                  total: {type: integer}
+    post:
+      tags: [Products]
+      summary: Create a product (manager)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price]
+              additionalProperties: false
+              properties:
+                name: {type: string}
+                description: {type: string}
+                price: {type: string, example: "1500", description: Decimal string, greater than 0}
+                currency: {type: string, example: KZT, description: Defaults to the merchant currency}
+                image_url: {type: string, format: uri}
+      responses:
+        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/Product"}}}}
+        "422": {$ref: "#/components/responses/Error"}
+  /products/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: "#/components/parameters/MerchantID"}
+    get:
+      tags: [Products]
+      summary: Get a product (viewer; API key allowed)
+      responses:
+        "200": {description: Product, content: {application/json: {schema: {$ref: "#/components/schemas/Product"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+    patch:
+      tags: [Products]
+      summary: Update a product (manager)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string}
+                description: {type: string}
+                price: {type: string}
+                currency: {type: string}
+                image_url: {type: string}
+                is_active: {type: boolean}
+      responses:
+        "200": {description: Updated, content: {application/json: {schema: {$ref: "#/components/schemas/Product"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [Products]
+      summary: Deactivate a product (manager)
+      description: "Soft delete: the product disappears from lists but old invoices keep their price snapshot."
+      responses:
+        "204": {description: Deactivated}
+        "404": {$ref: "#/components/responses/Error"}
+
+  /invoices:
+    get:
+      tags: [Invoices]
+      summary: List invoices (viewer; API key allowed)
+      parameters:
+        - {$ref: "#/components/parameters/MerchantID"}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/InvoiceStatus"}}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Offset"}
+      responses:
+        "200": {description: Invoices, content: {application/json: {schema: {$ref: "#/components/schemas/InvoiceList"}}}}
+    post:
+      tags: [Invoices]
+      summary: Create an invoice (cashier; API key allowed)
+      description: |
+        Prices the items in the merchant's fiat currency, converts to ZEC at the current rate (rounded **up** to a zatoshi), derives a fresh receiving address from the merchant's viewing key and returns the payment URI (ZIP-321). The invoice expires after 15 minutes by default.
+
+        Send an `Idempotency-Key` header: a repeated request with the same key returns the original invoice instead of creating a second one.
+      parameters:
+        - {$ref: "#/components/parameters/MerchantID"}
+        - {name: Idempotency-Key, in: header, schema: {type: string, maxLength: 128}, description: Recommended; deduplicates retries}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateInvoice"}
+            examples:
+              catalogue:
+                summary: Two catalogue products
+                value: {items: [{product_id: "0b1f6f1e-0000-4000-8000-000000000001", quantity: 2}]}
+              adhoc:
+                summary: Ad-hoc line (API integrations)
+                value: {items: [{name: "Delivery", unit_price: "1000", quantity: 1}], note: "order 17", external_reference: "shop-17"}
+      responses:
+        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/Invoice"}}}}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {description: Rate source or scanner unavailable; nothing was created, content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+  /invoices/{id}:
+    get:
+      tags: [Invoices]
+      summary: Get an invoice with items (viewer; API key allowed)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: "#/components/parameters/MerchantID"}
+      responses:
+        "200": {description: Invoice, content: {application/json: {schema: {$ref: "#/components/schemas/Invoice"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /invoices/{id}/cancel:
+    post:
+      tags: [Invoices]
+      summary: Cancel an unpaid invoice (manager; not available to API keys)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: "#/components/parameters/MerchantID"}
+      responses:
+        "200": {description: Cancelled invoice, content: {application/json: {schema: {$ref: "#/components/schemas/Invoice"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {description: "Only pending (unpaid) invoices can be cancelled", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+
+  /public/config:
+    get:
+      tags: [Public checkout]
+      summary: Network and demo-pay flag
+      security: []
+      responses:
+        "200":
+          description: Config
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  network: {$ref: "#/components/schemas/Network"}
+                  demo_pay: {type: boolean, description: "True only on testnet with DEMO_PAY=1: the checkout shows a Pay button"}
+  /public/checkout/{token}:
+    get:
+      tags: [Public checkout]
+      summary: Public view of an invoice for the payment page
+      description: No authentication. The token is a random 32-character secret from the checkout URL; only the minimum is exposed (no merchant ids, no wallet data). Rate limited.
+      security: []
+      parameters: [{$ref: "#/components/parameters/Token"}]
+      responses:
+        "200": {description: Checkout, content: {application/json: {schema: {$ref: "#/components/schemas/Checkout"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+  /public/checkout/{token}/status:
+    get:
+      tags: [Public checkout]
+      summary: Payment status (poll every 3-5 s)
+      security: []
+      parameters: [{$ref: "#/components/parameters/Token"}]
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice_id: {type: string, format: uuid}
+                  status: {$ref: "#/components/schemas/InvoiceStatus"}
+                  amount_zec: {type: string}
+                  received_zec: {type: string}
+                  confirmations: {type: integer}
+                  required_confirmations: {type: integer}
+                  expires_at: {type: string, format: date-time}
+                  paid_at: {type: [string, "null"], format: date-time}
+        "404": {$ref: "#/components/responses/Error"}
+  /public/checkout/{token}/qr.png:
+    get:
+      tags: [Public checkout]
+      summary: QR code of the payment URI
+      security: []
+      parameters: [{$ref: "#/components/parameters/Token"}]
+      responses:
+        "200": {description: PNG image, content: {image/png: {schema: {type: string, format: binary}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /public/checkout/{token}/demo-pay:
+    post:
+      tags: [Public checkout]
+      summary: Pay the invoice from the built-in demo wallet (testnet demo only)
+      description: Exists only when the server runs on testnet with `DEMO_PAY=1`; otherwise 404. One payment per invoice. Needs the site's `Origin`.
+      security: []
+      parameters: [{$ref: "#/components/parameters/Token"}]
+      responses:
+        "200": {description: Sent, content: {application/json: {schema: {type: object, properties: {txid: {type: string}}}}}}
+        "404": {description: Disabled}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+
+  /integrations/api-keys:
+    get:
+      tags: [Integrations]
+      summary: List API keys (admin, session only)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200": {description: Keys, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/ApiKey"}}, total: {type: integer}}}}}}
+    post:
+      tags: [Integrations]
+      summary: Create an API key (admin, session only)
+      description: The full key is returned once, only its hash is stored.
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [name], additionalProperties: false, properties: {name: {type: string}}}}}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/ApiKey"}
+                  - {type: object, properties: {key: {type: string, example: "zck_…", description: "Shown once"}}}
+  /integrations/api-keys/{id}:
+    delete:
+      tags: [Integrations]
+      summary: Revoke an API key (admin, session only)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: "#/components/parameters/MerchantID"}
+      responses:
+        "204": {description: Revoked}
+        "404": {$ref: "#/components/responses/Error"}
+  /integrations/webhooks:
+    get:
+      tags: [Integrations]
+      summary: List webhook endpoints (admin)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200": {description: Endpoints, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/Webhook"}}, total: {type: integer}}}}}}
+    post:
+      tags: [Integrations]
+      summary: Register a webhook endpoint (admin)
+      description: The signing secret is returned once.
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              additionalProperties: false
+              properties:
+                url: {type: string, format: uri}
+                events: {type: array, items: {$ref: "#/components/schemas/WebhookEvent"}, description: Empty = all events}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/Webhook"}
+                  - {type: object, properties: {secret: {type: string, description: "Shown once"}}}
+        "422": {$ref: "#/components/responses/Error"}
+  /integrations/webhooks/{id}:
+    delete:
+      tags: [Integrations]
+      summary: Delete a webhook endpoint (admin)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: "#/components/parameters/MerchantID"}
+      responses:
+        "204": {description: Deleted}
+        "404": {$ref: "#/components/responses/Error"}
+  /integrations/telegram:
+    get:
+      tags: [Integrations]
+      summary: Telegram bot status for this merchant (admin)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: {type: boolean}
+                  bot_username: {type: string}
+                  linked_chats: {type: integer}
+    delete:
+      tags: [Integrations]
+      summary: Unlink Telegram chats (admin)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "204": {description: Unlinked}
+  /integrations/telegram/link:
+    post:
+      tags: [Integrations]
+      summary: Issue a one-time code to link a Telegram chat (admin)
+      parameters: [{$ref: "#/components/parameters/MerchantID"}]
+      responses:
+        "201":
+          description: Code
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: string}
+                  expires_at: {type: string, format: date-time}
+                  bot_username: {type: string}
+                  deep_link: {type: string, format: uri}
+
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Liveness (outside /api/v1)
+      security: []
+      servers: [{url: "https://89-169-152-151.sslip.io"}]
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {status: {type: string, const: ok}}}}}}
+  /readyz:
+    get:
+      tags: [Health]
+      summary: "Readiness: PostgreSQL and scanner (outside /api/v1)"
+      security: []
+      servers: [{url: "https://89-169-152-151.sslip.io"}]
+      responses:
+        "200": {description: Ready, content: {application/json: {schema: {$ref: "#/components/schemas/Ready"}}}}
+        "503": {description: A dependency is down, content: {application/json: {schema: {$ref: "#/components/schemas/Ready"}}}}
+
+webhooks:
+  invoiceEvent:
+    post:
+      summary: Invoice status event delivered to your endpoint
+      description: |
+        Sent when an invoice enters `detected`, `confirming`, `paid`, `underpaid`, `overpaid`, `expired`, `cancelled` or `review_required`. The event id is derived from invoice + status, so replays never duplicate it: de-duplicate on `X-ZecCheckout-Delivery`.
+
+        Verify: `expected = "sha256=" + hex(HMAC_SHA256(secret, timestamp + "." + raw_body))` and compare in constant time with `X-ZecCheckout-Signature`; reject old timestamps. Answer with any 2xx; other answers are retried with backoff.
+      parameters:
+        - {name: X-ZecCheckout-Event, in: header, schema: {$ref: "#/components/schemas/WebhookEvent"}}
+        - {name: X-ZecCheckout-Delivery, in: header, schema: {type: string}}
+        - {name: X-ZecCheckout-Timestamp, in: header, schema: {type: integer}, description: Unix seconds}
+        - {name: X-ZecCheckout-Signature, in: header, schema: {type: string, example: "sha256=ab12…"}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: {type: string}
+                type: {$ref: "#/components/schemas/WebhookEvent"}
+                created_at: {type: string, format: date-time}
+                data:
+                  type: object
+                  properties:
+                    invoice: {$ref: "#/components/schemas/Invoice"}
+      responses:
+        "2XX": {description: Accepted}
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: zc_access
+      description: HttpOnly session cookie. State-changing requests also need the site's `Origin` and `X-CSRF-Token` (value of the `zc_csrf` cookie).
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Double-submit token, equal to the `zc_csrf` cookie
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: zck_…
+      description: Merchant API key. Cashier rights; only invoice create/list/get and product read.
+  parameters:
+    MerchantID:
+      name: X-Merchant-ID
+      in: header
+      required: false
+      schema: {type: string, format: uuid}
+      description: Which merchant to act for when the user belongs to several. Membership and role are checked on every call.
+    Token:
+      name: token
+      in: path
+      required: true
+      schema: {type: string, minLength: 16}
+      description: Public checkout token from the checkout URL
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, default: 50}
+    Offset:
+      name: offset
+      in: query
+      schema: {type: integer, default: 0}
+  responses:
+    Error:
+      description: Error
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    RateLimited:
+      description: Too many requests
+      headers: {Retry-After: {schema: {type: integer}}}
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    Session:
+      description: Session established or current; auth cookies are set on login/register/refresh
+      headers:
+        Set-Cookie: {schema: {type: string}, description: "zc_access, zc_refresh, zc_csrf (login, register, refresh)"}
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              user: {$ref: "#/components/schemas/User"}
+              workspaces: {type: array, items: {$ref: "#/components/schemas/Membership"}}
+    WalletStatus:
+      description: Wallet (null when none is connected)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              wallet: {oneOf: [{$ref: "#/components/schemas/Wallet"}, {type: "null"}]}
+              network: {$ref: "#/components/schemas/Network"}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        code: {type: string}
+    Network: {type: string, enum: [testnet, mainnet]}
+    Role: {type: string, enum: [viewer, cashier, manager, admin]}
+    User:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string}
+        name: {type: string}
+    Membership:
+      type: object
+      properties:
+        merchant_id: {type: string, format: uuid}
+        merchant_name: {type: string}
+        role: {$ref: "#/components/schemas/Role"}
+    Merchant:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: string}
+        email: {type: string}
+        default_currency: {type: string, example: KZT}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    Wallet:
+      type: object
+      description: View-only wallet connection. Never contains the viewing key.
+      properties:
+        id: {type: string, format: uuid}
+        merchant_id: {type: string, format: uuid}
+        provider: {type: string}
+        network: {$ref: "#/components/schemas/Network"}
+        status: {type: string, enum: [syncing, synced, error, disconnected]}
+        last_sync_height: {type: [integer, "null"]}
+        last_sync_at: {type: [string, "null"], format: date-time}
+        chain_tip: {type: integer}
+        created_at: {type: string, format: date-time}
+    Summary:
+      type: object
+      properties:
+        currency: {type: string}
+        total_invoices: {type: integer}
+        paid_invoices: {type: integer}
+        pending_invoices: {type: integer}
+        total_sales_fiat: {type: string}
+        total_received_zec: {type: string}
+        review_required: {type: integer}
+    PaymentRow:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        invoice_id: {type: [string, "null"], format: uuid}
+        transaction_id: {type: string}
+        pool: {type: string, description: "Shielded pool of the received note"}
+        amount_zec: {type: string}
+        confirmations: {type: integer}
+        status: {type: string}
+        detected_at: {type: string, format: date-time}
+    Product:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchant_id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: string}
+        price: {type: string, example: "1500"}
+        currency: {type: string}
+        image_url: {type: [string, "null"]}
+        is_active: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    InvoiceStatus:
+      type: string
+      enum: [pending, detected, confirming, paid, underpaid, overpaid, expired, cancelled, review_required]
+      description: |
+        pending: waiting for payment. detected: a payment is seen, not yet confirmed. confirming: counting confirmations. paid: fully paid and confirmed. underpaid / overpaid: received less / more than expected (late and partial payments stay visible). expired: not paid in time. cancelled: by the merchant. review_required: needs a human (e.g. a payment disappeared in a reorg).
+    CreateInvoice:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            description: Either `product_id` + `quantity`, or an ad-hoc line with `name` + `unit_price` + `quantity`
+            properties:
+              product_id: {type: string, format: uuid}
+              quantity: {type: integer, minimum: 1}
+              name: {type: string}
+              unit_price: {type: string}
+        currency: {type: string, description: Defaults to the merchant currency}
+        external_reference: {type: string, description: Your own order id}
+        note: {type: string}
+        expires_in_seconds: {type: integer, description: Defaults to 900}
+    InvoiceItem:
+      type: object
+      properties:
+        product_id: {type: [string, "null"], format: uuid}
+        product_name: {type: string}
+        unit_price: {type: string}
+        quantity: {type: integer}
+        total_price: {type: string}
+    Invoice:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        merchant_id: {type: string, format: uuid}
+        public_token: {type: string}
+        external_reference: {type: [string, "null"]}
+        note: {type: string}
+        currency: {type: string}
+        total_fiat: {type: string, example: "3000.00"}
+        exchange_rate: {type: string, description: "Fiat per 1 ZEC, locked at creation"}
+        exchange_rate_source: {type: string, example: coingecko}
+        amount_zatoshi: {type: integer, format: int64}
+        amount_zec: {type: string, example: "0.00955996"}
+        received_zatoshi: {type: integer, format: int64}
+        received_zec: {type: string}
+        receiving_address: {type: string, description: Unique unified address for this invoice}
+        payment_uri: {type: string, description: ZIP-321 URI, the QR content}
+        checkout_url: {type: string, format: uri}
+        network: {$ref: "#/components/schemas/Network"}
+        status: {$ref: "#/components/schemas/InvoiceStatus"}
+        confirmations: {type: integer}
+        expires_at: {type: string, format: date-time}
+        paid_at: {type: [string, "null"], format: date-time}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        items: {type: array, items: {$ref: "#/components/schemas/InvoiceItem"}}
+    InvoiceList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Invoice"}}
+        total: {type: integer}
+    Checkout:
+      type: object
+      properties:
+        invoice_id: {type: string, format: uuid}
+        token: {type: string}
+        merchant_name: {type: string}
+        status: {$ref: "#/components/schemas/InvoiceStatus"}
+        currency: {type: string}
+        total_fiat: {type: string}
+        amount_zec: {type: string}
+        amount_zatoshi: {type: integer, format: int64}
+        received_zec: {type: string}
+        confirmations: {type: integer}
+        required_confirmations: {type: integer}
+        receiving_address: {type: string}
+        payment_uri: {type: string}
+        network: {$ref: "#/components/schemas/Network"}
+        note: {type: string}
+        expires_at: {type: string, format: date-time}
+        paid_at: {type: [string, "null"], format: date-time}
+        items: {type: array, items: {$ref: "#/components/schemas/InvoiceItem"}}
+    ApiKey:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        key_prefix: {type: string}
+        scopes: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+        last_used_at: {type: [string, "null"], format: date-time}
+        revoked_at: {type: [string, "null"], format: date-time}
+    WebhookEvent:
+      type: string
+      enum: [invoice.detected, invoice.confirming, invoice.paid, invoice.underpaid, invoice.overpaid, invoice.expired, invoice.cancelled, invoice.review_required]
+    Webhook:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        url: {type: string, format: uri}
+        subscribed_events: {type: array, items: {$ref: "#/components/schemas/WebhookEvent"}}
+        is_active: {type: boolean}
+        created_at: {type: string, format: date-time}
+    Ready:
+      type: object
+      properties:
+        postgres: {type: string, enum: [ok, down]}
+        scanner: {type: string, enum: [ok, down]}
