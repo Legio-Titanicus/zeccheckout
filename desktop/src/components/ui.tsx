@@ -5,7 +5,7 @@ import type { InvoiceStatus } from "@/lib/types";
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
+    <span className="inline-flex items-center gap-2.5 select-none shrink-0">
       <img
         src={light ? brand.logoLight : brand.logoDark}
         alt="Tally"
@@ -15,41 +15,72 @@ export function Logo({ light = false }: { light?: boolean }) {
   );
 }
 
-export function NetBadge({ network }: { network?: string }) {
-  const net = (network || "testnet").toLowerCase();
-  const isMain = net === "mainnet";
+const EXTRA_STATUS_LABEL: Record<string, string> = {
+  active: "Active",
+  inactive: "Inactive",
+  synced: "Connected",
+  syncing: "Syncing",
+  confirmed: "Confirmed",
+  removed: "Removed",
+  error: "Error",
+  disconnected: "Disconnected",
+};
+
+export function StatusPill({ status }: { status: string }) {
+  const label =
+    EXTRA_STATUS_LABEL[status] ??
+    STATUS_LABEL[status as InvoiceStatus] ??
+    status.replace(/_/g, " ");
+  const style =
+    status === "paid" ||
+    status === "overpaid" ||
+    status === "confirmed" ||
+    status === "synced" ||
+    status === "active"
+      ? "bg-[#def5e9] text-[#146646]"
+      : status === "pending" ||
+          status === "detected" ||
+          status === "confirming" ||
+          status === "syncing"
+        ? "bg-[#fff5df] text-[#8a5600]"
+        : status === "underpaid" ||
+            status === "review_required" ||
+            status === "error"
+          ? "bg-[#faecf0] text-[#a52f48]"
+          : "bg-[#efede9] text-[#596476]";
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider ${
-        isMain
-          ? "bg-[#def5e9] text-[#146646]"
-          : "bg-[#faecf0] text-[#903e57] border border-[#efadbb]/60"
-      }`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${style}`}
     >
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          isMain ? "bg-[#146646]" : "bg-[#903e57]"
-        }`}
-      />
-      {net}
+      {label}
     </span>
   );
 }
 
-export function StatusPill({ status }: { status: string }) {
-  const label = STATUS_LABEL[status as InvoiceStatus] ?? status.replace(/_/g, " ");
-  const style =
-    status === "paid" || status === "overpaid" || status === "confirmed" || status === "synced"
-      ? "bg-[#def5e9] text-[#146646]"
-      : status === "pending" || status === "detected" || status === "confirming" || status === "syncing"
-        ? "bg-[#fff5df] text-[#8a5600]"
-        : status === "underpaid" || status === "review_required" || status === "error"
-          ? "bg-[#faecf0] text-[#a52f48]"
-          : "bg-[#efede9] text-[#596476]";
+export function CheckboxField({
+  checked,
+  onChange,
+  children,
+  required = false,
+  inline = false,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+  required?: boolean;
+  inline?: boolean;
+}) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${style}`}>
-      {label}
-    </span>
+    <label className={inline ? "checkbox-inline" : "checkbox-row"}>
+      <input
+        type="checkbox"
+        className="checkbox"
+        checked={checked}
+        required={required}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="leading-snug">{children}</span>
+    </label>
   );
 }
 
@@ -65,7 +96,7 @@ export function Alert({
     tone === "success"
       ? "bg-[#def5e9] text-[#146646] border-[#b7e4cc]"
       : tone === "info"
-        ? "bg-[#f3f1ed] text-[#1b2231] border-[#e4e2df]"
+        ? "bg-[#f3f1ed] text-[#1b2231] border-[#dfddd8]"
         : "bg-[#fdf1f4] text-[#a52f48] border-[#f0cbd4]";
   const Icon = tone === "info" || tone === "success" ? Info : AlertTriangle;
   return (
@@ -74,7 +105,7 @@ export function Alert({
       className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-snug ${cls}`}
     >
       <Icon className="h-4 w-4 shrink-0 mt-0.5" />
-      <div className="flex-1 break-words">{children}</div>
+      <div className="flex-1 min-w-0 break-words">{children}</div>
     </div>
   );
 }
@@ -107,7 +138,11 @@ export function CopyButton({
       className={`btn btn-secondary ${small ? "btn-sm" : ""} ${className}`}
       title={label}
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-[#146646]" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? (
+        <Check className="h-3.5 w-3.5 text-[#146646]" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" />
+      )}
       <span>{copied ? "Copied" : label}</span>
     </button>
   );
@@ -119,8 +154,10 @@ export function CopyField({ label, value }: { label: string; value: string }) {
       <div className="text-[11px] font-semibold uppercase tracking-wider text-[#596476]">
         {label}
       </div>
-      <div className="flex items-center gap-2 rounded-xl border border-[#e4e2df] bg-[#f8f6f2] px-3 py-2">
-        <code className="flex-1 truncate text-xs text-[#1b2231]">{value}</code>
+      <div className="flex items-center gap-2 rounded-xl border border-[#dfddd8] bg-[#f8f6f2] px-3 py-2">
+        <code className="flex-1 min-w-0 truncate text-xs text-[#1b2231]">
+          {value}
+        </code>
         <CopyButton value={value} label="Copy" small />
       </div>
     </div>
@@ -166,28 +203,30 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#131b29]/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#131b29]/55 p-3 sm:p-5 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`panel max-h-[90vh] w-full overflow-y-auto shadow-2xl ${
+        className={`panel max-h-[92vh] w-full flex flex-col overflow-hidden shadow-2xl ${
           wide ? "max-w-3xl" : "max-w-lg"
         }`}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#e4e2df] bg-white px-5 py-4">
-          <h2 className="font-head text-lg font-bold text-[#1b2231]">{title}</h2>
+        <div className="flex items-center justify-between gap-3 border-b border-[#dfddd8] bg-white px-5 py-4 shrink-0">
+          <h2 className="font-head text-lg font-bold text-[#1b2231] truncate">
+            {title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#596476] hover:bg-[#f3f1ed] hover:text-[#1b2231]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#596476] hover:bg-[#f3f1ed] hover:text-[#1b2231]"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="overflow-y-auto p-5 sm:p-6">{children}</div>
       </div>
     </div>
   );
