@@ -1,68 +1,271 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { KeyRound, Webhook, Send } from "lucide-react";
 import { api } from "@/lib/api";
+import { useAction, useLive } from "@/lib/live";
 import { fmtDate } from "@/lib/format";
-import type { ApiKey, Webhook } from "@/lib/types";
-import { Alert, CopyField, Empty, Field } from "@/components/ui";
-
-export default function Integrations() {
-  const [keys, setKeys] = useState<ApiKey[]>([]); const [hooks, setHooks] = useState<Webhook[]>([]);
-  const [name, setName] = useState(""); const [url, setUrl] = useState(""); const [err, setErr] = useState("");
-  const [secret, setSecret] = useState<{ label: string; value: string }>();
-  const [tg, setTg] = useState<{ enabled: boolean; bot_username: string; linked_chats: number }>();
-  const [link, setLink] = useState<{ code: string; deep_link: string; expires_at: string }>();
-
-  const load = useCallback(async () => {
-    try { const [k, h, t] = await Promise.all([api.apiKeys(), api.webhooks(), api.telegram()]); setKeys(k.items); setHooks(h.items); setTg(t); setErr(""); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-  const run = (fn: () => Promise<unknown>) => async () => { try { await fn(); await load(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } };
-
+import { useSession } from "@/lib/session";
+import {
+  Alert,
+  Confirm,
+  CopyButton,
+  Feedback,
+  Forbidden,
+  Modal,
+  Submit,
+} from "@/components/ui";
+const events = [
+  "detected",
+  "confirming",
+  "paid",
+  "underpaid",
+  "overpaid",
+  "expired",
+  "cancelled",
+  "review_required",
+].map((s) => "invoice." + s);
+function Create({
+  hook = false,
+  refresh,
+}: {
+  hook?: boolean;
+  refresh: () => void;
+}) {
+  const [open, set] = useState(false),
+    [secret, show] = useState(""),
+    task = useAction();
+  const title = hook ? "Create webhook" : "Create API key";
+  function close() {
+    if (!task.busy) {
+      show("");
+      set(false);
+      task.setError("");
+    }
+  }
   return (
-    <div className="max-w-3xl space-y-8">
-      {err && <Alert>{err}</Alert>}
-      {secret && <Alert kind="ok"><div className="mb-2 font-semibold">{secret.label} — copy it now, it will not be shown again.</div><CopyField label="" value={secret.value} /></Alert>}
-
-      <section>
-        <h2 className="mb-1 text-lg font-bold">Telegram bot</h2>
-        <p className="mb-3 text-sm">Create invoices from a chat (<code>/invoice 1500 cappuccino</code>) and get a message when they are paid. The bot cannot spend anything.</p>
-        {tg && !tg.enabled ? <Alert kind="warn">The bot is not configured on this installation (set <code>TELEGRAM_BOT_TOKEN</code>).</Alert> : (
-          <div className="card-flat space-y-3">
-            <div className="text-sm">{tg?.linked_chats ? `${tg.linked_chats} chat(s) linked.` : "No chats linked yet."}</div>
-            {link && <div className="space-y-2"><Alert kind="ok">Open <a href={link.deep_link} target="_blank" rel="noreferrer">{link.deep_link}</a> and press Start — or send <b>/start {link.code}</b> to @{tg?.bot_username}. The code works once for 10 minutes.</Alert></div>}
-            <div className="flex gap-2">
-              <button className="btn btn-sm" onClick={run(async () => setLink(await api.telegramLink()))}>{tg?.linked_chats ? "Link another chat" : "Link a chat"}</button>
-              {!!tg?.linked_chats && <button className="btn-danger btn-sm" onClick={run(async () => { await api.telegramUnlink(); setLink(undefined); })}>Unlink all chats</button>}
+    <>
+      <button className="btn" onClick={() => set(true)}>
+        {title}
+      </button>
+      {open && (
+        <Modal
+          title={secret ? (hook ? "Signing secret" : "Your API key") : title}
+          close={close}
+        >
+          {secret ? (
+            <>
+              <p>
+                Copy and store this securely. You won’t be able to see it again.
+              </p>
+              <code className="secret">{secret}</code>
+              <CopyButton value={secret} label="Copy secret" />
+              <button className="btn" onClick={close}>
+                Done
+              </button>
+            </>
+          ) : (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget),
+                  value = String(f.get("value")).trim();
+                task.run(async () => {
+                  if (hook)
+                    show(
+                      (
+                        await api.createWebhook({
+                          url: value,
+                          events: f.getAll("event").map(String),
+                        })
+                      ).secret,
+                    );
+                  else show((await api.createApiKey({ name: value })).key);
+                  refresh();
+                });
+              }}
+            >
+              {hook ? (
+                <>
+                  <label>
+                    Endpoint URL
+                    <input
+                      type="url"
+                      required
+                      name="value"
+                      pattern="https?://.+"
+                      placeholder="https://example.com/payments"
+                    />
+                    <small>Use HTTPS in production.</small>
+                  </label>
+                  <fieldset className="choices">
+                    <legend>Events · leave empty for all</legend>
+                    {events.map((v) => (
+                      <label className="check" key={v}>
+                        <input name="event" value={v} type="checkbox" />
+                        {v}
+                      </label>
+                    ))}
+                  </fieldset>
+                </>
+              ) : (
+                <label>
+                  Key name
+                  <input
+                    required
+                    name="value"
+                    maxLength={100}
+                    placeholder="Online store"
+                  />
+                </label>
+              )}
+              <Alert>{task.error}</Alert>
+              <Submit busy={task.busy}>{title}</Submit>
+            </form>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+function Integrations() {
+  const keys = useLive(api.apiKeys),
+    hooks = useLive(api.webhooks),
+    tg = useLive(api.telegram, 15000);
+  const [link, set] = useState<Awaited<ReturnType<typeof api.telegramLink>>>(),
+    task = useAction();
+  return (
+    <div className="stack integrations">
+      <section className="panel pad stack">
+        <div className="row">
+          <h2 className="inline">
+            <KeyRound />
+            API keys
+          </h2>
+          <Create refresh={keys.refresh} />
+        </div>
+        <p>Send credentials only from your server.</p>
+        <code className="secret">Authorization: Bearer &lt;API_KEY&gt;</code>
+        <Feedback state={keys} />
+        {keys.data?.items.map((k) => (
+          <div key={k.id} className="entry row">
+            <div>
+              <b>{k.name}</b> · {k.revoked_at ? "Revoked" : "Active"}
+              <small>
+                {k.key_prefix}… · Created {fmtDate(k.created_at, true)} · Last
+                used {fmtDate(k.last_used_at, true)}
+              </small>
             </div>
+            {!k.revoked_at && (
+              <Confirm
+                label="Revoke"
+                action={async () => {
+                  await api.revokeApiKey(k.id);
+                  keys.refresh();
+                }}
+              >
+                Requests using {k.name} will stop working.
+              </Confirm>
+            )}
           </div>
-        )}
+        ))}
       </section>
-
-      <section>
-        <h2 className="mb-1 text-lg font-bold">API keys</h2>
-        <p className="mb-3 text-sm">Create invoices and read their status from your own backend: <code>Authorization: Bearer zck_…</code></p>
-        <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { const k = await api.createApiKey({ name }); setSecret({ label: "API key", value: k.key }); setName(""); })(); }}>
-          <input className="input" required placeholder="Key name, e.g. Online shop" value={name} onChange={(e) => setName(e.target.value)} /><button className="btn shrink-0">Create key</button>
-        </form>
-        {keys.length === 0 ? <Empty title="No API keys" /> : <div className="rounded-xl bg-white shadow-sm2">{keys.map((k) => (
-          <div key={k.id} className="flex items-center justify-between border-b border-line px-4 py-3 last:border-0">
-            <div><div className="font-semibold text-ink">{k.name} {k.revoked_at && <span className="pill bg-slate-100 text-slate-600">revoked</span>}</div><div className="mono text-muted">{k.key_prefix}… · created {fmtDate(k.created_at)}</div></div>
-            {!k.revoked_at && <button className="btn-danger btn-sm" onClick={run(() => api.revokeApiKey(k.id))}>Revoke</button>}
-          </div>))}</div>}
+      <section className="panel pad stack">
+        <div className="row">
+          <h2 className="inline">
+            <Webhook />
+            Webhooks
+          </h2>
+          <Create hook refresh={hooks.refresh} />
+        </div>
+        <p>Notify your server when invoice status changes.</p>
+        <Feedback state={hooks} />
+        {hooks.data?.items.map((h) => (
+          <div key={h.id} className="entry row">
+            <div>
+              <b>{h.url}</b> · {h.is_active ? "Active" : "Inactive"}
+              <small>
+                {h.subscribed_events?.join(", ") || "All events"} ·{" "}
+                {fmtDate(h.created_at, true)}
+              </small>
+            </div>
+            <Confirm
+              label="Delete"
+              action={async () => {
+                await api.deleteWebhook(h.id);
+                hooks.refresh();
+              }}
+            >
+              Stop event delivery to this endpoint?
+            </Confirm>
+          </div>
+        ))}
       </section>
-
-      <section>
-        <h2 className="mb-1 text-lg font-bold">Webhooks</h2>
-        <p className="mb-3 text-sm">We POST invoice events (<code>invoice.paid</code>, <code>invoice.underpaid</code>, …) to your URL, signed with <code>X-ZecCheckout-Signature: sha256=HMAC(secret, "&lt;timestamp&gt;.&lt;body&gt;")</code> with the timestamp from <code>X-ZecCheckout-Timestamp</code>. Failed deliveries are retried with backoff.</p>
-        <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { const h = await api.createWebhook({ url }); setSecret({ label: "Webhook signing secret", value: h.secret }); setUrl(""); })(); }}>
-          <Field label=""><input className="input" required type="url" placeholder="https://shop.example.com/zeccheckout-webhook" value={url} onChange={(e) => setUrl(e.target.value)} /></Field><button className="btn mt-0 h-10 shrink-0 self-end">Add endpoint</button>
-        </form>
-        {hooks.length === 0 ? <Empty title="No webhook endpoints" /> : <div className="rounded-xl bg-white shadow-sm2">{hooks.map((h) => (
-          <div key={h.id} className="flex items-center justify-between border-b border-line px-4 py-3 last:border-0">
-            <div className="min-w-0"><div className="mono truncate font-semibold text-ink">{h.url}</div><div className="text-xs text-muted">{h.subscribed_events.join(", ")}</div></div>
-            <button className="btn-danger btn-sm" onClick={run(() => api.deleteWebhook(h.id))}>Delete</button>
-          </div>))}</div>}
+      <section className="panel pad stack">
+        <h2 className="inline">
+          <Send />
+          Telegram
+        </h2>
+        <Feedback state={tg} />
+        {tg.data &&
+          (tg.data.enabled ? (
+            <>
+              <p>{tg.data.linked_chats} linked chats</p>
+              <div className="actions">
+                <button
+                  className="btn"
+                  disabled={task.busy}
+                  onClick={() =>
+                    task.run(async () => set(await api.telegramLink()))
+                  }
+                >
+                  Link Telegram
+                </button>
+                {tg.data.linked_chats > 0 && (
+                  <Confirm
+                    label="Unlink all"
+                    action={async () => {
+                      await api.telegramUnlink();
+                      set(undefined);
+                      tg.refresh();
+                    }}
+                  >
+                    Disconnect every Telegram chat from this business.
+                  </Confirm>
+                )}
+              </div>
+              {link && (
+                <Modal
+                  title="Link Telegram"
+                  close={() => {
+                    set(undefined);
+                    tg.refresh();
+                  }}
+                >
+                  <code className="secret">{link.code}</code>
+                  <p>Expires {fmtDate(link.expires_at, true)}</p>
+                  <CopyButton value={link.code} label="Copy code" />
+                  {link.deep_link.startsWith("https://t.me/") && (
+                    <a
+                      rel="noreferrer"
+                      target="_blank"
+                      href={link.deep_link}
+                      className="btn"
+                    >
+                      Open bot
+                    </a>
+                  )}
+                </Modal>
+              )}
+            </>
+          ) : (
+            <p>Telegram integration is not configured on this installation.</p>
+          ))}
+        <Alert>{task.error}</Alert>
       </section>
     </div>
   );
+}
+export default function Page() {
+  return useSession().admin ? <Integrations /> : <Forbidden />;
 }

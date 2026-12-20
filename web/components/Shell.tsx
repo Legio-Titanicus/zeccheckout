@@ -1,45 +1,124 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import {
+  LayoutDashboard,
+  ReceiptText,
+  Package,
+  Settings,
+  Menu,
+  LogOut,
+  ChevronsUpDown,
+  Store,
+} from "lucide-react";
 import { SessionProvider, useSession } from "@/lib/session";
 import { api } from "@/lib/api";
-import { Logo, NetBadge } from "./ui";
-
-const NAV = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/invoices", label: "Invoices" },
-  { href: "/products", label: "Products" },
-  { href: "/settings/wallet", label: "Settings", match: "/settings" },
-];
-
-function Frame({ children }: { children: React.ReactNode }) {
-  const { session, logout } = useSession();
-  const path = usePathname();
-  const [net, setNet] = useState<string>();
-  useEffect(() => { api.publicConfig().then((c) => setNet(c.network)).catch(() => {}); }, []);
-  const ws = session?.workspaces[0];
+import { useAction } from "@/lib/live";
+import { Logo, NetBadge, Modal, Alert } from "./ui";
+const nav = [
+  ["/dashboard", "Overview", LayoutDashboard],
+  ["/invoices", "Invoices", ReceiptText],
+  ["/products", "Products", Package],
+  ["/settings", "Settings", Settings],
+] as const;
+function Side() {
+  const path = usePathname(),
+    { user, merchant, role, network } = useSession(),
+    task = useAction(),
+    router = useRouter();
   return (
-    <div className="page">
-      <div className="banner" />
-      <header className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-3 px-6 pt-5">
-        <div className="flex items-center gap-3"><Logo href="/dashboard" /><NetBadge network={net} /></div>
-        <div className="flex items-center gap-3 text-sm">
-          <span className="text-muted">{ws?.merchant_name} · {ws?.role}</span>
-          <button className="btn-ghost btn-sm" onClick={logout}>Sign out</button>
-        </div>
-      </header>
-      <nav className="mx-auto mt-5 flex max-w-[1080px] gap-1 px-6" aria-label="Main">
-        {NAV.map((n) => {
-          const on = path === n.href || path.startsWith(n.match ?? n.href);
-          return <Link key={n.href} href={n.href} className={`rounded-md px-3.5 py-2 text-sm font-semibold ${on ? "bg-white text-ink shadow-sm2" : "text-muted hover:text-ink"}`}>{n.label}</Link>;
-        })}
+    <div className="side">
+      <Logo href="/dashboard" />
+      <div className="workspace">
+        <Store />
+        <b>{merchant.name}</b>
+      </div>
+      <nav aria-label="Workspace">
+        {nav.map(([href, label, Icon]) => (
+          <Link
+            key={href}
+            href={href === "/settings" ? "/settings/wallet" : href}
+            aria-current={path.startsWith(href) ? "page" : undefined}
+          >
+            <Icon />
+            {label}
+          </Link>
+        ))}
       </nav>
-      <main className="mx-auto max-w-[1080px] px-6 pb-20 pt-6">{children}</main>
+      <div className="side-end">
+        <NetBadge network={network} />
+        <details>
+          <summary>
+            <span className="avatar">
+              {(user.name || user.email).slice(0, 1).toUpperCase()}
+            </span>
+            <div>
+              {user.name || user.email}
+              <small>{role}</small>
+            </div>
+            <ChevronsUpDown />
+          </summary>
+          <button
+            type="button"
+            className="signout"
+            disabled={task.busy}
+            onClick={() =>
+              task.run(async () => {
+                await api.logout();
+                router.replace("/login");
+              })
+            }
+          >
+            <LogOut />
+            Sign out
+          </button>
+          <Alert>{task.error}</Alert>
+        </details>
+      </div>
     </div>
   );
 }
-
+function Frame({ children }: { children: React.ReactNode }) {
+  const [open, set] = useState(false),
+    path = usePathname(),
+    { network } = useSession();
+  useEffect(() => set(false), [path]);
+  return (
+    <div className="shell">
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
+      <aside>
+        <Side />
+      </aside>
+      <div className="mobile-bar">
+        <button
+          type="button"
+          className="icon"
+          aria-label="Open menu"
+          onClick={() => set(true)}
+        >
+          <Menu />
+        </button>
+        <Logo href="/dashboard" />
+        <NetBadge network={network} />
+      </div>
+      {open && (
+        <Modal className="drawer" title="Navigation" close={() => set(false)}>
+          <Side />
+        </Modal>
+      )}
+      <main id="content" className="content stack">
+        {children}
+      </main>
+    </div>
+  );
+}
 export function AppShell({ children }: { children: React.ReactNode }) {
-  return <SessionProvider><Frame>{children}</Frame></SessionProvider>;
+  return (
+    <SessionProvider>
+      <Frame>{children}</Frame>
+    </SessionProvider>
+  );
 }

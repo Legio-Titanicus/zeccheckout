@@ -1,50 +1,140 @@
 "use client";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
-import { Alert, Field, Logo, Spinner } from "./ui";
-
-function Form({ mode }: { mode: "login" | "register" }) {
-  const router = useRouter();
-  const next = useSearchParams().get("next");
-  const [f, setF] = useState({ name: "", business: "", email: "", password: "" });
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy(true);
-    try {
-      if (mode === "register") await api.register({ email: f.email, password: f.password, name: f.name, business_name: f.business });
-      else await api.login({ email: f.email, password: f.password });
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : mode === "register" ? "/settings/wallet" : "/dashboard");
-    } catch (e) { setErr(e instanceof Error ? e.message : "Something went wrong"); setBusy(false); }
+import { localReturn } from "@/lib/format";
+import { useAction } from "@/lib/live";
+import { Logo, Submit, Alert } from "./ui";
+import { Engraving, Preview } from "./Preview";
+export function AuthForm({ mode }: { mode: "login" | "register" }) {
+  const signup = mode === "register",
+    task = useAction(),
+    router = useRouter(),
+    [show, setShow] = useState(false);
+  function send(data: FormData) {
+    const field = (k: string) => String(data.get(k) || "");
+    const credentials = {
+      email: field("email").trim(),
+      password: field("password"),
+    };
+    task.run(async () => {
+      if (signup)
+        await api.register({
+          ...credentials,
+          name: field("name").trim(),
+          business_name: field("business_name").trim(),
+        });
+      else await api.login(credentials);
+      router.replace(
+        signup
+          ? "/dashboard"
+          : localReturn(new URLSearchParams(location.search).get("next")),
+      );
+    });
   }
-
   return (
-    <div className="page grid place-items-center px-4">
-      <div className="banner" />
-      <div className="w-full max-w-md py-10">
-        <div className="mb-6 text-center"><Logo /></div>
-        <form onSubmit={submit} className="card space-y-4">
-          <h1 className="text-xl font-bold">{mode === "login" ? "Sign in to your account" : "Create your merchant account"}</h1>
-          {err && <Alert>{err}</Alert>}
-          {mode === "register" && <>
-            <Field label="Your name"><input className="input" required autoComplete="name" value={f.name} onChange={set("name")} /></Field>
-            <Field label="Business name"><input className="input" required value={f.business} onChange={set("business")} placeholder="Coffee House" /></Field>
-          </>}
-          <Field label="Email"><input className="input" type="email" required autoComplete="email" value={f.email} onChange={set("email")} /></Field>
-          <Field label="Password" hint={mode === "register" ? "At least 10 characters." : undefined}>
-            <input className="input" type="password" required minLength={mode === "register" ? 10 : 1} autoComplete={mode === "login" ? "current-password" : "new-password"} value={f.password} onChange={set("password")} />
-          </Field>
-          <button className="btn w-full" disabled={busy}>{busy && <Spinner light />}{mode === "login" ? "Sign in" : "Create account"}</button>
-          <p className="text-center text-sm">{mode === "login" ? <>New here? <Link href="/register">Create an account</Link></> : <>Already registered? <Link href="/login">Sign in</Link></>}</p>
+    <main className="auth">
+      <section className="cover">
+        <Logo />
+        <Engraving />
+        <div className="auth-art">
+          <Preview />
+          <h2>
+            Get paid in Zcash.
+            <br />
+            <em>Keep your keys.</em>
+          </h2>
+        </div>
+      </section>
+      <div className="auth-body">
+        <Logo />
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(new FormData(e.currentTarget));
+          }}
+        >
+          <div>
+            <h1>{signup ? "Create merchant account" : "Welcome back"}</h1>
+            <p>
+              {signup
+                ? "Set up your business to accept Zcash."
+                : "Sign in to your merchant workspace."}
+            </p>
+          </div>
+          {signup && (
+            <>
+              <label>
+                Your name
+                <input
+                  autoComplete="name"
+                  maxLength={255}
+                  required
+                  name="name"
+                  pattern=".*[^ ].*"
+                />
+              </label>
+              <label>
+                Business name
+                <input
+                  autoComplete="organization"
+                  maxLength={255}
+                  required
+                  name="business_name"
+                  pattern=".*[^ ].*"
+                />
+              </label>
+            </>
+          )}
+          <label>
+            Email
+            <input
+              type="email"
+              spellCheck={false}
+              required
+              name="email"
+              autoComplete="email"
+              placeholder="you@company.com"
+            />
+          </label>
+          <div className="password">
+            <label>
+              Password
+              <input
+                type={show ? "text" : "password"}
+                required
+                name="password"
+                minLength={signup ? 10 : undefined}
+                maxLength={signup ? 128 : undefined}
+                autoComplete={signup ? "new-password" : "current-password"}
+              />
+            </label>
+            <button
+              className="icon"
+              type="button"
+              aria-label={show ? "Hide password" : "Show password"}
+              onClick={() => setShow(!show)}
+            >
+              {show ? <EyeOff /> : <Eye />}
+            </button>
+          </div>
+          {signup && <small>Use 10 to 128 characters.</small>}
+          <Alert>{task.error}</Alert>
+          <Submit busy={task.busy}>
+            {signup ? "Create account" : "Sign in"}
+            <ArrowRight />
+          </Submit>
+          <p>
+            {signup ? "Already have an account?" : "New here?"}{" "}
+            <Link className="text-link" href={signup ? "/login" : "/register"}>
+              {signup ? "Sign in" : "Create merchant account"}
+            </Link>
+          </p>
         </form>
       </div>
-    </div>
+    </main>
   );
-}
-
-export function AuthForm({ mode }: { mode: "login" | "register" }) {
-  return <Suspense><Form mode={mode} /></Suspense>;
 }

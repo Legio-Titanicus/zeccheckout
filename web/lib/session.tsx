@@ -1,32 +1,39 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext } from "react";
 import { api } from "./api";
-import type { Session } from "./types";
-
-interface Ctx { session: Session | null; reload: () => Promise<void>; logout: () => Promise<void> }
-const SessionCtx = createContext<Ctx>({ session: null, reload: async () => {}, logout: async () => {} });
-export const useSession = () => useContext(SessionCtx);
-
-// Guards every private page: no valid session -> /login. Tokens live in HttpOnly cookies, never in JS.
+import { useLive } from "./live";
+import { Feedback } from "@/components/ui";
+async function workspace(signal: AbortSignal) {
+  const session = await api.me(signal);
+  const account = await api.merchant(signal);
+  const rank = ["viewer", "cashier", "manager", "admin", "owner"].indexOf(
+    account.role,
+  );
+  return {
+    ...account,
+    user: session.user,
+    invoice: rank >= 1,
+    manage: rank >= 2,
+    admin: rank >= 3,
+  };
+}
+type Context = Awaited<ReturnType<typeof workspace>> & { reload: () => void };
+const Ctx = createContext<Context | null>(null);
+export const useSession = () => useContext(Ctx)!;
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
-  const router = useRouter();
-  const path = usePathname();
-
-  const reload = useCallback(async () => {
-    try { setSession(await api.me()); } catch { setSession(null); }
-    setReady(true);
-  }, []);
-  useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { if (ready && !session) router.replace(`/login?next=${encodeURIComponent(path)}`); }, [ready, session, router, path]);
-
-  const logout = useCallback(async () => {
-    try { await api.logout(); } catch { /* cookies are cleared server-side anyway */ }
-    setSession(null); router.replace("/login");
-  }, [router]);
-
-  if (!ready || !session) return <div className="grid min-h-screen place-items-center"><span className="spinner" /></div>;
-  return <SessionCtx.Provider value={{ session, reload, logout }}>{children}</SessionCtx.Provider>;
+  const state = useLive(workspace);
+  if (!state.data || state.status === 403 || state.status === 401)
+    return (
+      <main className="center-stage">
+        <div className="w-full max-w-md">
+          <Feedback state={state} />
+        </div>
+      </main>
+    );
+  return (
+    <Ctx.Provider value={{ ...state.data, reload: state.refresh }}>
+      {state.error && <Feedback state={state} />}
+      {children}
+    </Ctx.Provider>
+  );
 }
