@@ -43,13 +43,13 @@ pub fn validate_ufvk(raw: &str, network: &str) -> CoreResult<String> {
     }
     let prefix = expected_ufvk_prefix(network);
     if !key.starts_with(prefix) {
-        return Err(CoreError::Validation(format!(
-            "Expected a {network} UFVK starting with '{prefix}'"
-        )));
+        return Err(CoreError::Validation(
+            "Invalid Unified Full Viewing Key format or prefix.".into(),
+        ));
     }
     if key.len() < prefix.len() + 64 || key.len() > 4096 {
         return Err(CoreError::Validation(
-            "UFVK length is outside the valid range".into(),
+            "UFVK length is outside the valid range.".into(),
         ));
     }
     // Bech32m charset check after the separator '1' (excluding b, i, o)
@@ -57,7 +57,7 @@ pub fn validate_ufvk(raw: &str, network: &str) -> CoreResult<String> {
     const BECH32: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
     if !data.chars().all(|c| BECH32.contains(c)) {
         return Err(CoreError::Validation(
-            "UFVK contains invalid bech32m characters".into(),
+            "Unified Full Viewing Key contains invalid characters.".into(),
         ));
     }
     Ok(key.to_string())

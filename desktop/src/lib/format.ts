@@ -63,5 +63,4 @@ export const brand = {
   name: "Tally",
   logoDark: "/tally-logo-on-dark.svg",
   logoLight: "/tally-logo-on-light.svg",
-  repo: "https://github.com/Legio-Titanicus/zeccheckout",
 };

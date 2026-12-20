@@ -33,7 +33,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   if (!isTauri) {
     throw new AppError(
       503,
-      "This action requires the native Tauri desktop runtime (Rust + SQLite backend).",
+      "This action is only available inside the desktop application.",
     );
   }
   try {

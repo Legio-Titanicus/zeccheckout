@@ -23,7 +23,7 @@ import { DashboardView } from "./components/DashboardView";
 import { InvoicesView } from "./components/InvoicesView";
 import { ProductsView } from "./components/ProductsView";
 import { SettingsView } from "./components/SettingsView";
-import { Logo, NetBadge } from "./components/ui";
+import { Logo } from "./components/ui";
 
 type Tab = "dashboard" | "invoices" | "products" | "settings";
 
@@ -116,7 +116,7 @@ export default function App() {
   if (booting) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f8f6f2] text-sm text-[#596476]">
-        Loading Tally workspace…
+        Loading Tally…
       </div>
     );
   }
@@ -124,7 +124,6 @@ export default function App() {
   if (!session) {
     return (
       <AuthView
-        network={config.network}
         onAuthenticated={async (s) => {
           setSession(s);
           await loadWorkspace();
@@ -143,12 +142,12 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f6f2]">
       <header className="sticky top-0 z-30 bg-[#131b29] text-white border-b border-white/10 no-print">
-        <div className="mx-auto max-w-6xl px-5 h-15 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 min-h-[60px] flex flex-wrap items-center justify-between gap-3 py-2">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <button
               type="button"
               onClick={() => navigate("dashboard")}
-              className="flex items-center"
+              className="flex items-center shrink-0"
             >
               <Logo />
             </button>
@@ -158,33 +157,32 @@ export default function App() {
                   key={id}
                   type="button"
                   onClick={() => navigate(id)}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] font-medium transition ${
+                  className={`inline-flex items-center gap-2 rounded-lg px-2.5 sm:px-3 min-h-[36px] text-[13px] font-medium transition ${
                     tab === id
-                      ? "bg-white/12 text-white"
-                      : "text-[#c1c9d7] hover:bg-white/[0.06] hover:text-white"
+                      ? "bg-white/14 text-white"
+                      : "text-[#c1c9d7] hover:bg-white/[0.07] hover:text-white"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   <span className="hidden sm:inline">{label}</span>
                 </button>
               ))}
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            <NetBadge network={config.network} />
-            <div className="hidden md:flex flex-col text-right leading-tight">
-              <span className="text-xs font-semibold text-white">
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="hidden md:flex flex-col text-right leading-tight max-w-[200px]">
+              <span className="text-xs font-semibold text-white truncate">
                 {merchant?.name ?? session.workspaces[0]?.merchant_name}
               </span>
-              <span className="text-[11px] text-[#9aa5b8]">
+              <span className="text-[11px] text-[#9aa5b8] truncate">
                 {session.user.email}
               </span>
             </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-lg p-2 text-[#c1c9d7] hover:bg-white/10 hover:text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#c1c9d7] hover:bg-white/10 hover:text-white"
               title="Sign out"
               aria-label="Sign out"
             >
@@ -194,7 +192,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-7">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 py-6 sm:py-8">
         {tab === "dashboard" && (
           <DashboardView
             summary={summary}
