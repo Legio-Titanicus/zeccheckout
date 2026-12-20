@@ -200,6 +200,74 @@ async function handle(r) {
         "/settings/wallet",
       ])
         await scan(p, sizes);
+    } else if (process.argv[2] === "mobile") {
+      data["/merchant"].network = "local";
+      data["/merchant"].merchant.id = "test";
+      data["/wallet"] = { network: "local", wallet: null };
+      await page.setViewportSize({ width: 390, height: 844 });
+      await go("/");
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      await page.locator("#sections a[href='#how']").click();
+      await page.waitForURL("**/#how");
+      await page.locator("#sections").waitFor({ state: "hidden" });
+      await go("/dashboard");
+      await page.getByLabel("Item name").fill("Espresso");
+      await page.getByPlaceholder("0.00").fill("900,50");
+      await page.getByLabel("Quantity").fill("2");
+      await page.getByRole("link", { name: "Products", exact: true }).click();
+      await page.waitForURL("**/products");
+      await page.getByRole("link", { name: "Draft", exact: true }).click();
+      await page
+        .locator(".amount")
+        .filter({ hasText: "1,801.00 KZT" })
+        .waitFor();
+      await page.locator(".jump-total").click();
+      await page.waitForURL("**/dashboard#preview");
+      await page.locator("#preview").waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Add item" }).click();
+      await page.locator(".order-line select").last().selectOption("product");
+      assert.equal(await page.locator(".amount").textContent(), "3,051.00 KZT");
+      assert(
+        await page.getByRole("button", { name: "Print draft" }).isEnabled(),
+      );
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      for (const width of sizes) {
+        await page.setViewportSize({ width, height: width > 700 ? 900 : 844 });
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth,
+          ),
+          0,
+        );
+        if (process.env.CAPTURE && [390, 1440].includes(width))
+          await page.screenshot({ path: "draft-" + width + ".png" });
+      }
+      await page.emulateMedia({ media: "print" });
+      assert(await page.locator(".edit-order").isHidden());
+      assert(await page.locator(".slip").isVisible());
+      await page.emulateMedia({ media: "screen" });
+      await page.getByText("Clear draft").click();
+      await page
+        .locator("dialog")
+        .getByText("Clear draft", { exact: true })
+        .click();
+      await page.locator(".amount").filter({ hasText: "0.00 KZT" }).waitFor();
+      await page.locator(".account summary").click();
+      await page.keyboard.press("Escape");
+      assert(await page.locator(".profile").isHidden());
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, "hardwareConcurrency", { value: 2 }),
+      );
+      await go("/");
+      await page.locator(".scene.still").waitFor();
+      assert(await page.locator(".token i").first().isHidden());
+      await page.locator(".track button").last().click();
+      await page
+        .locator(".current button")
+        .filter({ hasText: "Watch it clear" })
+        .waitFor();
+      console.log("Mobile menu, draft, print and low-power mode OK");
     } else if (process.argv[2] === "flow") {
       await go("/invoices/create");
       assert.equal(
@@ -211,7 +279,7 @@ async function handle(r) {
       await page.getByLabel("Item name").fill("coffee");
       await page.getByPlaceholder("0.00").last().fill("0.10");
       await page.getByLabel("Quantity").last().fill("3");
-      await page.getByText("1,250.30 KZT").waitFor();
+      await page.locator(".slip").getByText("1,250.30 KZT").waitFor();
       await page.getByRole("button", { name: "Create invoice" }).click();
       await page.locator(".alert[role=alert]").waitFor();
       await page.getByRole("button", { name: "Create invoice" }).click();

@@ -2,8 +2,13 @@ import Link from "next/link";
 import { ArrowDown, ArrowUpRight, Eye, KeyRound, ArrowUp } from "lucide-react";
 import { Logo } from "@/components/ui";
 import { SlideIconButton } from "@/components/archi";
-import { Printer, Rosette } from "@/components/Print";
-import { Walkthrough, Motion, Developer } from "@/components/Walkthrough";
+import { Printer, Rosette, Mint } from "@/components/Print";
+import {
+  Walkthrough,
+  Motion,
+  Developer,
+  SiteMenu,
+} from "@/components/Walkthrough";
 import { RotatingPlusAccordion } from "@/components/Faq";
 import Network from "@/components/Network";
 import { brand } from "@/lib/brand";
@@ -54,6 +59,7 @@ export default function Home() {
             <SlideIconButton className="light" href="/register">
               Get started
             </SlideIconButton>
+            <SiteMenu />
           </div>
         </header>
         <div className="bounds first">
@@ -80,6 +86,7 @@ export default function Home() {
           <div className="print-art">
             <Rosette id="orbit" />
             <Printer />
+            <Mint />
           </div>
         </div>
         <div className="bounds folio">

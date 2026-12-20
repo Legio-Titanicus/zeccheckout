@@ -6,6 +6,7 @@ import "./globals.css";
 import "./public.css";
 import "./workspace.css";
 import "./interior.css";
+import "./desk.css";
 const title = brand.name + " — Accept Zcash payments";
 export const metadata: Metadata = {
   title,

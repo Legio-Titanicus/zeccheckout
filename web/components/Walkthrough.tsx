@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  Menu,
+  X,
   ArrowUpRight,
   Coffee,
   Link2,
@@ -33,60 +35,109 @@ export function Motion() {
     const vault = document.querySelector<HTMLElement>(".vault")!;
     const end = document.querySelector<HTMLElement>(".last")!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0;
+    const device = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData: boolean };
+    };
+    const lite =
+      !!device.connection?.saveData ||
+      (device.deviceMemory ?? 8) <= 4 ||
+      (device.hardwareConcurrency || 8) <= 4;
+    const root = hero.closest(".scene")!;
+    let frame = 0,
+      x = 0,
+      y = 0;
+    function put(node: HTMLElement, name: string, n: number) {
+      const v = n.toFixed(3);
+      if (node.style.getPropertyValue(name) !== v)
+        node.style.setProperty(name, v);
+    }
     function paint() {
       frame = 0;
+      const still = lite || reduced.matches;
+      root.classList.toggle("still", still);
       const h = hero.getBoundingClientRect(),
         v = vault.getBoundingClientRect(),
         f = end.getBoundingClientRect();
-      hero.style.setProperty(
-        "--travel",
-        String(reduced.matches ? 0 : clamp(-h.top / h.height)),
-      );
-      vault.style.setProperty(
+      put(hero, "--travel", still ? 0 : clamp(-h.top / h.height));
+      put(hero, "--x", still ? 0 : x);
+      put(hero, "--y", still ? 0 : y);
+      put(
+        vault,
         "--open",
-        String(
-          reduced.matches
-            ? 1
-            : clamp((innerHeight - v.top) / (innerHeight * 0.77)),
-        ),
+        still ? 1 : clamp((innerHeight - v.top) / (innerHeight * 0.77)),
       );
-      end.style.setProperty(
+      put(
+        end,
         "--finish",
-        String(
-          reduced.matches ? 0 : clamp((innerHeight - f.top) / innerHeight),
-        ),
+        still ? 0 : clamp((innerHeight - f.top) / innerHeight),
       );
     }
     function queue() {
       if (!frame) frame = requestAnimationFrame(paint);
     }
     function tilt(e: PointerEvent) {
-      if (reduced.matches || e.pointerType !== "mouse") return;
-      const r = hero.getBoundingClientRect();
-      hero.style.setProperty(
-        "--x",
-        String((e.clientX - r.left) / r.width - 0.5),
-      );
-      hero.style.setProperty(
-        "--y",
-        String((e.clientY - r.top) / r.height - 0.5),
-      );
+      if (lite || reduced.matches || e.pointerType !== "mouse") return;
+      x = e.clientX / innerWidth - 0.5;
+      y = e.clientY / innerHeight - 0.5;
+      queue();
+    }
+    function reset() {
+      x = y = 0;
+      queue();
+    }
+    function scroll() {
+      if (!lite && !reduced.matches) queue();
     }
     paint();
-    addEventListener("scroll", queue, { passive: true });
+    addEventListener("scroll", scroll, { passive: true });
     addEventListener("resize", queue);
     reduced.addEventListener("change", queue);
     hero.addEventListener("pointermove", tilt);
+    hero.addEventListener("pointerleave", reset);
     return () => {
       cancelAnimationFrame(frame);
-      removeEventListener("scroll", queue);
+      removeEventListener("scroll", scroll);
       removeEventListener("resize", queue);
       reduced.removeEventListener("change", queue);
       hero.removeEventListener("pointermove", tilt);
+      hero.removeEventListener("pointerleave", reset);
     };
   }, []);
   return null;
+}
+export function SiteMenu() {
+  return (
+    <div className="phone-links">
+      <button
+        type="button"
+        popoverTarget="sections"
+        aria-label="Open navigation"
+      >
+        <Menu />
+      </button>
+      <div
+        popover="auto"
+        id="sections"
+        onClick={(e) => {
+          if ((e.target as Element).closest("a")) e.currentTarget.hidePopover();
+        }}
+      >
+        <button
+          type="button"
+          popoverTarget="sections"
+          aria-label="Close navigation"
+        >
+          <X />
+        </button>
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#developers">Developers</a>
+        <a href="#faq">FAQ</a>
+        <a href="/register">Create merchant account</a>
+      </div>
+    </div>
+  );
 }
 function Sample({ index }: { index: number }) {
   return (
@@ -148,12 +199,14 @@ export function Walkthrough() {
     let frame = 0;
     function paint() {
       frame = 0;
-      const rect = box.getBoundingClientRect();
       if (!pinned(box)) return;
+      const rect = box.getBoundingClientRect();
       const p = clamp(
         -rect.top / (rect.height - box.firstElementChild!.clientHeight),
       );
-      box.style.setProperty("--position", String(p));
+      const value = p.toFixed(3);
+      if (box.style.getPropertyValue("--position") === value) return;
+      box.style.setProperty("--position", value);
       set(Math.round(p * 2));
     }
     function queue() {

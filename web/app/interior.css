@@ -2,9 +2,7 @@
 .access-page {
   background: var(--canvas);
 }
-.access-page .cover,
-.welcome,
-.shell .metrics .featured {
+.access-page .cover {
   background:
     radial-gradient(
       ellipse at 88% 42%,
@@ -26,8 +24,7 @@
   place-items: center;
   isolation: isolate;
 }
-.entry-visual .rosette,
-.welcome .rosette {
+.entry-visual .rosette {
   position: absolute;
   color: var(--accent);
   pointer-events: none;
@@ -123,40 +120,6 @@
 .shell .content {
   padding-top: 40px;
 }
-.shell .side {
-  padding-top: 36px;
-  gap: 30px;
-}
-.workspace {
-  gap: 12px;
-  background: transparent;
-  padding: 13px 12px;
-  border-color: #ffffff24;
-}
-.workspace:hover {
-  background: #ffffff0d;
-}
-.workspace > svg {
-  color: var(--accent);
-  width: 20px;
-  height: 20px;
-}
-.workspace small {
-  color: #b4bdcd;
-  font-size: 12px;
-}
-.workspace b {
-  display: block;
-  font-size: 14px;
-}
-.side nav a,
-.side .signout {
-  gap: 14px;
-}
-.side nav a[aria-current] {
-  background: #efadbb1a;
-  color: #ffdee6;
-}
 .shell .page-head {
   padding-bottom: 23px;
   border-bottom: 1px solid #1b223122;
@@ -200,8 +163,7 @@
   align-content: center;
 }
 .shell .empty svg,
-.panel h2 svg,
-.start-catalog svg {
+.panel h2 svg {
   color: var(--wine);
 }
 .shell .steps > * {
@@ -229,12 +191,6 @@
 .shell .metrics strong {
   font-weight: 660;
 }
-.shell .metrics .featured {
-  background: linear-gradient(125deg, var(--deep), #232939 55%, #533849);
-}
-.shell .metrics .featured:before {
-  opacity: 0.35;
-}
 .shell .tabs {
   margin-top: -5px;
   gap: 30px;
@@ -247,89 +203,6 @@
 }
 .shell .tabs a[aria-current] {
   border-color: var(--wine);
-}
-.welcome {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: clamp(28px, 3.2vw, 55px);
-  color: white;
-  border-radius: 20px;
-}
-.welcome .rosette {
-  right: -7%;
-  width: 60%;
-  opacity: 0.65;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: -1;
-}
-.welcome .local-label,
-.welcome .inline {
-  color: var(--accent);
-}
-.welcome .inline {
-  font-weight: 600;
-  min-height: 40px;
-  gap: 6px;
-}
-.welcome .inline:hover {
-  color: white;
-}
-.welcome h2 {
-  font-size: clamp(32px, 3.4vw, 54px);
-  letter-spacing: -0.035em;
-  font-weight: 600;
-  max-width: 64%;
-}
-.welcome p {
-  color: #d5dae3;
-  font-size: 16px;
-  margin: 16px 0 18px;
-  max-width: min(57%, 46ch);
-  text-wrap: pretty;
-}
-.start-catalog {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  align-content: center;
-  border-top: 1px solid var(--line);
-  padding: 40px 20px;
-  gap: 10px;
-}
-.start-catalog svg {
-  width: 34px;
-  height: 34px;
-  stroke-width: 1.45;
-  margin-bottom: 8px;
-}
-.start-catalog h3 {
-  font-size: 20px;
-  letter-spacing: -0.025em;
-  font-weight: 640;
-}
-.start-catalog a {
-  padding: 8px;
-}
-.catalog-entry {
-  padding: 20px 24px;
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  border-top: 1px solid var(--line);
-}
-.catalog-entry:hover {
-  background: var(--canvas);
-}
-.catalog-entry b {
-  flex: 1;
-}
-.catalog-entry svg {
-  color: var(--wine);
-}
-.catalog-entry span {
-  font-weight: 560;
 }
 .checkout .pay-grid {
   border-radius: 21px;
@@ -375,9 +248,6 @@
   .shell .content {
     padding-top: 24px;
   }
-  .shell .side {
-    padding-top: 0;
-  }
 }
 @media (max-width: 700px) {
   .access-page .auth-body {
@@ -411,35 +281,11 @@
     padding: 18px;
     gap: 20px;
   }
-  .welcome {
-    padding: 24px;
-    isolation: isolate;
-  }
-  .welcome h2,
-  .welcome p {
-    max-width: 100%;
-  }
-  .welcome p {
-    font-size: 15px;
-  }
-  .welcome .rosette {
-    opacity: 0.26;
-    width: 110%;
-    right: -55%;
-    top: 26%;
-  }
-  .catalog-entry {
-    padding: 17px;
-    gap: 9px;
-  }
   .shell .tabs {
     gap: 20px;
   }
   .shell .tabs a {
     padding-bottom: 10px;
-  }
-  .start-catalog {
-    padding: 25px 16px;
   }
 }
 @media (max-width: 380px) {
@@ -455,12 +301,6 @@
   }
   .shell .page-head .btn {
     padding-inline: 10px;
-  }
-  .welcome {
-    padding: 20px;
-  }
-  .welcome h2 {
-    font-size: 27px;
   }
   .shell .tabs {
     gap: 14px;

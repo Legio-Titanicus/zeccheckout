@@ -1202,3 +1202,213 @@
     font-size: min(10vw, 56px);
   }
 }
+
+/* The coin is built in hundredths of the outer diameter. */
+.mint {
+  position: absolute;
+  width: 26%;
+  right: 3%;
+  bottom: 6%;
+  aspect-ratio: 1;
+  container-type: inline-size;
+  transform: translate3d(
+    calc(var(--x, 0) * -24%),
+    calc(var(--travel, 0) * -190% + var(--y, 0) * -26%),
+    60px
+  );
+  transition: transform 0.18s ease-out;
+}
+.token {
+  position: absolute;
+  inset: 0;
+  font-size: 1cqi;
+  transform-style: preserve-3d;
+  transform: rotateZ(-15deg) rotateX(calc(18deg + 24deg * var(--y, 0)))
+    rotateY(calc(-27deg - 44deg * var(--x, 0) + var(--travel, 0) * 400deg));
+  transition: transform 0.18s ease-out;
+}
+.token > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 112deg,
+    #4a1d28,
+    #e2a48d,
+    #733640,
+    #ffe4c5,
+    #4a1d28
+  );
+}
+.token i:nth-child(odd) {
+  background: repeating-conic-gradient(#4b1c24 0 0.85deg, #f1b096 1deg 2deg);
+}
+.token div {
+  overflow: hidden;
+  backface-visibility: hidden;
+  background: linear-gradient(
+    130deg,
+    #be7874,
+    #ffe9cb 22%,
+    #9b5159 39%,
+    #edac94 63%,
+    #87474f 84%,
+    #ffdfb7
+  );
+  box-shadow: inset 0 0 2em #5c2a35;
+}
+.token .obverse {
+  transform: translateZ(6em);
+}
+.token .reverse {
+  transform: rotateY(180deg) translateZ(6em);
+}
+.token div:after,
+.plate:after,
+.housing:after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    118deg,
+    transparent 25%,
+    #fff6e64f 46%,
+    transparent 56%
+  );
+}
+.token div:after {
+  transform: translateX(calc(var(--x, 0) * 100% + var(--travel, 0) * 110%));
+  transition: transform 0.2s;
+}
+.housing:after {
+  background: linear-gradient(106deg, transparent 16%, #fff1, transparent 73%);
+  transform: translateX(calc(var(--x, 0) * 30%));
+}
+.plate:after {
+  transform: translateX(calc(var(--open, 1) * 180% - 100%));
+}
+.vault {
+  perspective: 1100px;
+}
+.vault .back {
+  transform: translateY(calc(-48% * var(--open, 1)))
+    rotate(calc(-11deg * var(--open, 1)))
+    rotateY(calc((1 - var(--open, 1)) * 58deg));
+}
+.vault .front {
+  transform: translateY(calc(42% * var(--open, 1)))
+    rotate(calc(7deg * var(--open, 1)))
+    rotateY(calc((var(--open, 1) - 1) * 60deg));
+}
+.scene.still :is(.ticket, .press, .token, .mint, .slide) {
+  animation: none;
+  transition: none;
+}
+.scene.still .token i,
+.scene.still .reverse {
+  display: none;
+}
+.scene.still .token {
+  transform: rotate(-14deg) scaleX(0.92);
+  box-shadow:
+    -3em 4em #813e48,
+    -5em 6em #542638;
+  border-radius: 50%;
+}
+.scene.still .obverse {
+  transform: none;
+}
+.scene.still .mint {
+  transform: none;
+}
+.phone-links {
+  display: none;
+}
+@media (max-width: 890px) {
+  .scene .mast nav,
+  .scene .mast .actions .light {
+    display: none;
+  }
+  .scene .mast .actions > a:first-child,
+  .phone-links,
+  .phone-links button {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .scene .mast .actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .scene .mast .actions > a:first-child {
+    font-size: 14px;
+  }
+  .phone-links button svg {
+    width: 22px;
+    height: 22px;
+  }
+  #sections {
+    position: fixed;
+    inset: 12px 12px auto auto;
+    width: min(340px, calc(100vw - 24px));
+    padding: 10px 20px 14px;
+    border-radius: 14px;
+    background: #fbfaf8;
+    color: var(--night);
+    margin: 0;
+    box-shadow: 0 8px 30px #10142133;
+  }
+  #sections::backdrop {
+    background: #0e122487;
+  }
+  #sections button {
+    margin-left: auto;
+  }
+  #sections a {
+    display: block;
+    border-top: 1px solid var(--rule);
+    padding: 14px 0;
+    font-weight: 550;
+  }
+  #sections a:last-child {
+    color: var(--wine);
+  }
+}
+@media (max-width: 740px) {
+  .mint {
+    width: 25%;
+    right: 4%;
+    bottom: 8%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mint,
+  .token {
+    transition: none;
+  }
+}
+
+.scene.still .journey {
+  height: auto;
+}
+.scene.still .stage {
+  position: relative;
+  height: auto;
+  padding-block: 76px;
+}
+.scene.still .meter {
+  display: none;
+}
+.scene.still .slide[data-active="true"] {
+  transform: none;
+}
+.scene.still .rosette use:nth-of-type(even) {
+  display: none;
+}
+.scene .mast #sections a:hover {
+  color: var(--wine);
+  text-decoration: underline;
+}

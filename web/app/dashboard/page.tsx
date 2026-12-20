@@ -2,13 +2,11 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
-  ArrowDownLeft,
   ReceiptText,
   ShieldCheck,
   Wallet,
   CheckCircle2,
   ArrowRight,
-  CircleAlert,
 } from "lucide-react";
 import { useLive } from "@/lib/live";
 import { useSession } from "@/lib/session";
@@ -24,9 +22,9 @@ import {
 } from "@/components/ui";
 import { InvoiceTable } from "@/components/Invoices";
 import { WalletState } from "@/components/WalletState";
-import { LocalHome } from "@/components/LocalHome";
+import { InvoiceForm } from "@/components/InvoiceForm";
 export default function Page() {
-  return useSession().network === "local" ? <LocalHome /> : <Overview />;
+  return useSession().network === "local" ? <InvoiceForm home /> : <Overview />;
 }
 function Overview() {
   const stats = useLive(api.summary, 8000),
@@ -97,41 +95,29 @@ function Overview() {
       {s && (
         <section className="metrics">
           <div className="featured">
-            <span>
-              <ArrowUpRight />
-              Total sales
-            </span>
+            <span>Total sales</span>
             <strong>
               {amount(s.total_sales_fiat)} <em>{s.currency}</em>
             </strong>
-            <small>Paid invoices in {s.currency}</small>
+            <small>Paid invoices</small>
           </div>
           <div>
-            <span>
-              <ArrowDownLeft />
-              Received ZEC
-            </span>
+            <span>Received</span>
             <strong>{s.total_received_zec}</strong>
-            <small>ZEC received</small>
+            <small>ZEC</small>
           </div>
           <Link href="/invoices">
-            <span>
-              <ReceiptText />
-              Invoices
-            </span>
+            <span>Invoices</span>
             <strong>{s.total_invoices}</strong>
             <small>
               {s.paid_invoices} paid · {s.pending_invoices} pending
             </small>
           </Link>
           <Link href="/invoices?status=review_required">
-            <span>
-              <CircleAlert />
-              Needs review
-            </span>
+            <span>Needs review</span>
             <strong>{s.review_required}</strong>
             <small>
-              View invoices <ArrowRight />
+              Review queue <ArrowRight />
             </small>
           </Link>
         </section>
