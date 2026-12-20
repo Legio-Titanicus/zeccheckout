@@ -26,7 +26,7 @@ Built for the **Zcash Build Weekend** hackathon and specified in [`TZ.md`](TZ.md
 
 > ⚠️ **Network: Zcash testnet.** Everything below was built and verified against the real testnet. Mainnet is a configuration switch (`ZCASH_NETWORK=mainnet`, `CONFIRMATIONS=10`) but has **not** been tested. No real funds are involved.
 
-**Contents:** [What it does](#what-it-does) · [How it works](#how-it-works) · [Architecture](#architecture) · [Quick start](#quick-start) · [API](#api) · [Telegram & MCP](#telegram-and-mcp) · [Operations & deploy](#operations-and-deploy) · [Configuration](#configuration) · [Security & privacy](#security-and-privacy) · [Limitations](#known-limitations) · [Layout](#repository-layout) · [Disclosures & team](#disclosures-and-team)
+**Contents:** [What it does](#what-it-does) · [How it works](#how-it-works) · [Architecture](#architecture) · [Quick start](#quick-start) · [API](#api) · [Telegram & MCP](#telegram-and-mcp) · [Operations & deploy](#operations-and-deploy) · [Configuration](#configuration) · [Security & privacy](#security-and-privacy) · [Limitations](#known-limitations) · [Layout](#repository-layout) · [Disclosures](#disclosures)
 
 ## What it does
 
@@ -213,7 +213,7 @@ compose.yaml   Full Docker stack (profiles: node, demo)
 TZ.md          Project specification
 ```
 
-## Disclosures and team
+## Disclosures
 
 **What comes from Zcash vs this application:**
 - *Zcash provides:* shielded transactions, unified addresses with diversified receivers, Unified Full Viewing Keys (view-only access), the lightwalletd compact-block protocol and ZIP-321 payment URIs.
@@ -224,8 +224,3 @@ TZ.md          Project specification
 **Reused components & licenses:** `librustzcash` crates (`zcash_client_backend`, `zcash_client_sqlite`, `zcash_keys`, MIT/Apache-2.0), `tonic`/`prost`, Zebra and lightwalletd (MIT/Apache-2.0 and MIT), `zecd` (testnet payer only), CoinGecko public API, PostgreSQL, nginx, Next.js/React/Tailwind, Go libraries (`pgx`, `goose`, `golang-jwt`, `x/crypto`, `shopspring/decimal`, `go-qrcode`). Each keeps its own license.
 
 **AI assistance:** code, tests and documentation were written with substantial assistance from Claude (Anthropic) under the direction of the team, who ran, verified and are responsible for the result. Demo payments are real testnet transactions (`scripts/e2e.py`, `scripts/e2e_edge.py`, `scripts/e2e_mcp.py`), not mocks.
-
-| Field | Value |
-|---|---|
-| Team | TODO(team): names / contacts of the team members |
-| License | TODO(team): project license |
