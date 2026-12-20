@@ -1,11 +1,27 @@
 import type { Metadata } from "next";
+import { brand } from "@/lib/brand";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/inter";
 import "./globals.css";
-
+import "./public.css";
+import "./workspace.css";
+import "./interior.css";
+import "./desk.css";
+const title = brand.name + " — Accept Zcash payments";
 export const metadata: Metadata = {
-  title: "ZecCheckout — accept Zcash, keep your keys",
-  description: "Non-custodial Zcash payment gateway for merchants.",
+  title,
+  description: brand.description,
+  referrer: "no-referrer",
+  openGraph: { title, description: brand.description },
 };
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
 }

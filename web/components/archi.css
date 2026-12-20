@@ -1,0 +1,45 @@
+/* Adapted from trsvar4i/archi-ui @ 4a24b1b, buttons.css and cards.css */
+/* Shine: a light band sweeps across on hover or keyboard focus. */
+.ai-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.5) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  transition: transform var(--ai-dur, 700ms) var(--ai-ease-out);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .ai-shine:hover::after {
+    transform: translateX(120%);
+  }
+}
+
+.ai-shine:focus-visible::after {
+  transform: translateX(120%);
+}
+
+.ai-lift {
+  transition:
+    transform var(--ai-dur, 400ms) var(--ai-ease-out),
+    box-shadow var(--ai-dur, 400ms) var(--ai-ease-out);
+}
+
+@media (hover: hover) {
+  .ai-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 28px 60px -24px rgba(0, 0, 0, 0.16);
+  }
+}
+
+.ai-lift:focus-within {
+  transform: translateY(-4px);
+  box-shadow: 0 28px 60px -24px rgba(0, 0, 0, 0.16);
+}

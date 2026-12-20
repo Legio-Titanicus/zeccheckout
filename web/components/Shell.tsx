@@ -1,45 +1,135 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, useEffect } from "react";
+import {
+  LayoutDashboard,
+  PencilLine,
+  ReceiptText,
+  Package,
+  Settings,
+  Store,
+} from "lucide-react";
 import { SessionProvider, useSession } from "@/lib/session";
+import { clearDraft } from "@/lib/draft";
 import { api } from "@/lib/api";
-import { Logo, NetBadge } from "./ui";
-
-const NAV = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/invoices", label: "Invoices" },
-  { href: "/products", label: "Products" },
-  { href: "/settings/wallet", label: "Settings", match: "/settings" },
-];
-
-function Frame({ children }: { children: React.ReactNode }) {
-  const { session, logout } = useSession();
-  const path = usePathname();
-  const [net, setNet] = useState<string>();
-  useEffect(() => { api.publicConfig().then((c) => setNet(c.network)).catch(() => {}); }, []);
-  const ws = session?.workspaces[0];
+import { useAction } from "@/lib/live";
+import { Logo, NetBadge, Alert } from "./ui";
+const nav = [
+  ["/dashboard", "Overview", LayoutDashboard],
+  ["/invoices", "Invoices", ReceiptText],
+  ["/products", "Products", Package],
+  ["/settings", "Settings", Settings],
+] as const;
+function Navigation() {
+  const path = usePathname(),
+    { user, merchant, role, network } = useSession(),
+    task = useAction(),
+    router = useRouter();
+  const account = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const menu = account.current!;
+    menu.open = false;
+    function close(e: Event) {
+      if (!menu.contains(e.target as Node)) menu.open = false;
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && menu.open) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("focusin", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("focusin", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [path]);
   return (
-    <div className="page">
-      <div className="banner" />
-      <header className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-3 px-6 pt-5">
-        <div className="flex items-center gap-3"><Logo href="/dashboard" /><NetBadge network={net} /></div>
-        <div className="flex items-center gap-3 text-sm">
-          <span className="text-muted">{ws?.merchant_name} · {ws?.role}</span>
-          <button className="btn-ghost btn-sm" onClick={logout}>Sign out</button>
+    <header className="desk-bar">
+      <div className="desk-inner">
+        <Logo href="/dashboard" />
+        <nav aria-label="Workspace">
+          {nav.map(([href, label, Icon]) => (
+            <Link
+              key={href}
+              href={
+                href === "/settings"
+                  ? network === "local"
+                    ? "/settings/business"
+                    : "/settings/wallet"
+                  : href
+              }
+              aria-current={path.startsWith(href) ? "page" : undefined}
+            >
+              {network === "local" && href === "/dashboard" ? (
+                <PencilLine />
+              ) : (
+                <Icon />
+              )}
+              {network === "local" && href === "/dashboard" ? "Draft" : label}
+            </Link>
+          ))}
+        </nav>
+        <div className="account">
+          <NetBadge network={network} />
+          <details ref={account}>
+            <summary aria-label="Account menu">
+              <span className="avatar">
+                {(user.name || user.email).slice(0, 1).toUpperCase()}
+              </span>
+            </summary>
+            <div className="profile">
+              <b>{user.name}</b>
+              <small>
+                {user.email} · {role}
+              </small>
+              <Link href="/settings/business">
+                <Store />
+                {merchant.name}
+              </Link>{" "}
+              <button
+                type="button"
+                className="signout"
+                disabled={task.busy}
+                onClick={() =>
+                  task.run(async () => {
+                    await api.logout();
+                    if (network === "local") clearDraft(merchant.id);
+                    router.replace("/login");
+                  })
+                }
+              >
+                Sign out
+              </button>
+              <Alert>{task.error}</Alert>
+            </div>
+          </details>
         </div>
-      </header>
-      <nav className="mx-auto mt-5 flex max-w-[1080px] gap-1 px-6" aria-label="Main">
-        {NAV.map((n) => {
-          const on = path === n.href || path.startsWith(n.match ?? n.href);
-          return <Link key={n.href} href={n.href} className={`rounded-md px-3.5 py-2 text-sm font-semibold ${on ? "bg-white text-ink shadow-sm2" : "text-muted hover:text-ink"}`}>{n.label}</Link>;
-        })}
-      </nav>
-      <main className="mx-auto max-w-[1080px] px-6 pb-20 pt-6">{children}</main>
+      </div>
+    </header>
+  );
+}
+function Frame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="shell">
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
+      <Navigation />{" "}
+      <main id="content" className="content stack">
+        {children}
+      </main>
     </div>
   );
 }
-
 export function AppShell({ children }: { children: React.ReactNode }) {
-  return <SessionProvider><Frame>{children}</Frame></SessionProvider>;
+  return (
+    <SessionProvider>
+      <Frame>{children}</Frame>
+    </SessionProvider>
+  );
 }

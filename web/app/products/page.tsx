@@ -1,39 +1,133 @@
 "use client";
+import { Suspense } from "react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Plus, Package, Search } from "lucide-react";
 import { api } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { useLive } from "@/lib/live";
 import { fmtFiat } from "@/lib/format";
-import type { Product } from "@/lib/types";
-import { Alert, Empty, PageHeader } from "@/components/ui";
-
-export default function Products() {
-  const [items, setItems] = useState<Product[]>([]); const [q, setQ] = useState(""); const [active, setActive] = useState("true");
-  const [err, setErr] = useState(""); const [loaded, setLoaded] = useState(false);
-  const load = useCallback(async () => {
-    try { setItems((await api.products({ q, active })).items); setErr(""); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
-    setLoaded(true);
-  }, [q, active]);
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
-
+import { PageHeader, Empty, Feedback, Status } from "@/components/ui";
+import { Pager, useList } from "@/components/Listing";
+import { Deactivate } from "@/components/ProductForm";
+function List() {
+  const { manage } = useSession(),
+    list = useList(),
+    q = list.params.get("q") || "",
+    active = list.params.get("active") || "";
+  const state = useLive(
+    (s) =>
+      api.products({ q, active, offset: list.offset, limit: list.limit }, s),
+    0,
+    list.params.toString(),
+  );
   return (
-    <>
-      <PageHeader title="Products" sub="Your catalogue. Invoices snapshot the price at creation time." action={<Link href="/products/create" className="btn">New product</Link>} />
-      <div className="mb-4 flex flex-wrap gap-3">
-        <input className="input max-w-xs" placeholder="Search products" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input max-w-[11rem]" aria-label="Filter" value={active} onChange={(e) => setActive(e.target.value)}>
-          <option value="true">Active</option><option value="false">Inactive</option><option value="">All</option>
+    <section className="panel">
+      <div className="toolbar">
+        <form
+          className="inline grow"
+          onSubmit={(e) => {
+            e.preventDefault();
+            list.change({
+              q: String(new FormData(e.currentTarget).get("q")).trim(),
+            });
+          }}
+        >
+          <input
+            key={q}
+            name="q"
+            type="search"
+            placeholder="Search products…"
+            aria-label="Search products"
+            defaultValue={q}
+          />
+          <button className="icon" aria-label="Search">
+            <Search />
+          </button>
+        </form>
+        <select
+          aria-label="Availability"
+          value={active}
+          onChange={(e) => list.change({ active: e.target.value })}
+        >
+          <option value="">All products</option>
+          <option value="true">Active</option>
+          <option value="false">Inactive</option>
         </select>
       </div>
-      {err && <Alert>{err}</Alert>}
-      {loaded && !err && items.length === 0 ? <Empty title="No products">Add a product, or create invoices with ad-hoc items.</Empty> : (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm2"><table className="w-full">
-          <thead className="border-b border-line"><tr><th className="th">Name</th><th className="th">Price</th><th className="th">Status</th></tr></thead>
-          <tbody>{items.map((p) => <tr key={p.id} className="border-b border-line last:border-0 hover:bg-bg">
-            <td className="td"><Link href={`/products/${p.id}`} className="font-semibold">{p.name}</Link>{p.description && <div className="text-xs text-muted">{p.description}</div>}</td>
-            <td className="td">{fmtFiat(p.price, p.currency)}</td>
-            <td className="td"><span className={`pill ${p.is_active ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-600"}`}>{p.is_active ? "Active" : "Inactive"}</span></td></tr>)}</tbody>
-        </table></div>
+      <Feedback state={state} />
+      {state.data && (
+        <>
+          {state.data.items.length ? (
+            <div className="records">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Unit price</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {state.data.items.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <Link className="inline" href={"/products/" + p.id}>
+                          <Package />
+                          {p.name}
+                        </Link>
+                      </td>
+                      <td>{fmtFiat(p.price, p.currency)}</td>
+                      <td>
+                        <Status status={p.is_active ? "active" : "inactive"} />
+                      </td>
+                      <td>
+                        <div className="actions">
+                          {manage && p.is_active && (
+                            <Deactivate product={p} done={state.refresh} />
+                          )}
+                          <Link
+                            href={"/products/" + p.id}
+                            aria-label={"Open " + p.name}
+                            className="row-link"
+                          >
+                            Open
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>
+              <Package />
+              {q || active
+                ? "No matching products."
+                : "Add products to reuse prices on invoices."}
+            </Empty>
+          )}
+          <Pager list={list} total={state.data.total} />
+        </>
       )}
+    </section>
+  );
+}
+export default function Page() {
+  return (
+    <>
+      <PageHeader title="Products">
+        {useSession().manage && (
+          <Link href="/products/create" className="btn">
+            <Plus />
+            Add product
+          </Link>
+        )}
+      </PageHeader>
+      <Suspense fallback={<div className="skeleton" />}>
+        <List />
+      </Suspense>
     </>
   );
 }

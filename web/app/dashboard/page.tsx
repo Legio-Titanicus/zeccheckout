@@ -1,63 +1,203 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { ReceiptText, ShieldCheck, Wallet, CheckCircle2 } from "lucide-react";
+import { useLive } from "@/lib/live";
+import { useSession } from "@/lib/session";
 import { api } from "@/lib/api";
-import { fmtDate, fmtFiat } from "@/lib/format";
-import type { Invoice, PaymentRow, Summary, Wallet } from "@/lib/types";
-import { Alert, Empty, PageHeader, StatusPill } from "@/components/ui";
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return <div className="card-flat"><div className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</div><div className="mt-1 text-2xl font-bold text-ink">{value}</div>{sub && <div className="mt-0.5 text-xs text-muted">{sub}</div>}</div>;
+import { fmtDate, amount, shortId } from "@/lib/format";
+import {
+  Status,
+  Feedback,
+  Empty,
+  PageHeader,
+  NewInvoice,
+  CopyButton,
+} from "@/components/ui";
+import { InvoiceTable } from "@/components/Invoices";
+import { WalletState } from "@/components/WalletState";
+import { InvoiceForm } from "@/components/InvoiceForm";
+export default function Page() {
+  return useSession().network === "local" ? <InvoiceForm home /> : <Overview />;
 }
-
-export default function Dashboard() {
-  const [sum, setSum] = useState<Summary>(); const [wallet, setWallet] = useState<Wallet>();
-  const [inv, setInv] = useState<Invoice[]>([]); const [pay, setPay] = useState<PaymentRow[]>([]); const [err, setErr] = useState("");
-
-  useEffect(() => {
-    let live = true;
-    const load = async () => {
-      try {
-        const [s, i, p] = await Promise.all([api.summary(), api.recentInvoices(), api.recentPayments()]);
-        if (!live) return; setSum(s.summary); setWallet(s.wallet); setInv(i.items); setPay(p.items); setErr("");
-      } catch (e) { if (live) setErr(e instanceof Error ? e.message : "Failed to load"); }
-    };
-    void load(); const t = setInterval(load, 5000);
-    return () => { live = false; clearInterval(t); };
-  }, []);
-
+function Overview() {
+  const stats = useLive(api.summary, 8000),
+    bills = useLive(api.recentInvoices, 8000),
+    payments = useLive(api.recentPayments, 8000);
+  const { invoice, admin } = useSession(),
+    s = stats.data?.summary,
+    w = stats.data?.wallet;
+  const ready = w?.status === "synced",
+    started = s && s.total_invoices > 0;
+  const first = bills.data?.items.find((i) => i.status === "pending");
   return (
     <>
-      <PageHeader title="Dashboard" sub="Sales and payments at a glance." action={<Link href="/invoices/create" className="btn">New invoice</Link>} />
-      {err && <div className="mb-4"><Alert>{err}</Alert></div>}
-      {!wallet && sum && <div className="mb-4"><Alert kind="warn">No wallet connected yet — <Link href="/settings/wallet">connect your viewing key</Link> to start accepting payments.</Alert></div>}
-      {wallet && wallet.status !== "synced" && <div className="mb-4"><Alert kind="warn">Wallet is {wallet.status}{wallet.last_sync_height ? ` (block ${wallet.last_sync_height}${wallet.chain_tip ? ` of ${wallet.chain_tip}` : ""})` : ""}. New payments appear once it has caught up.</Alert></div>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Total sales" value={sum ? fmtFiat(sum.total_sales_fiat, sum.currency) : "—"} sub="paid invoices" />
-        <Stat label="Received" value={sum ? `${sum.total_received_zec} ZEC` : "—"} />
-        <Stat label="Invoices" value={sum ? String(sum.total_invoices) : "—"} sub={sum ? `${sum.paid_invoices} paid · ${sum.pending_invoices} pending` : undefined} />
-        <Stat label="Needs review" value={sum ? String(sum.review_required) : "—"} sub="mismatched or reorged payments" />
+      <PageHeader title="Overview">
+        {invoice && ready && <NewInvoice />}
+      </PageHeader>
+      <Feedback state={stats} />
+      {s && (!started || !ready || (!s.paid_invoices && first)) && (
+        <section className="panel pad stack">
+          <h2>
+            {!ready
+              ? "Set up your wallet"
+              : !started
+                ? "Your first invoice starts here"
+                : "Share your checkout link"}
+          </h2>
+          <div className="steps">
+            <Link href="/settings/wallet">
+              {ready ? <CheckCircle2 /> : <Wallet />}
+              {ready
+                ? "Wallet synced"
+                : w?.status === "syncing"
+                  ? "Check wallet sync"
+                  : admin
+                    ? "Connect wallet"
+                    : "Wallet settings"}
+            </Link>
+            {started ? (
+              <Link href="/invoices">
+                <CheckCircle2 />
+                Invoices created
+              </Link>
+            ) : ready && invoice ? (
+              <Link href="/invoices/create">
+                <ReceiptText />
+                Create invoice
+              </Link>
+            ) : (
+              <span>
+                <ReceiptText />
+                Create invoice
+              </span>
+            )}
+            {first ? (
+              <Link href={"/invoices/" + first.id}>Open pending invoice</Link>
+            ) : (
+              <span>
+                {s.paid_invoices > 0 ? <CheckCircle2 /> : <ShieldCheck />}Accept
+                payment
+              </span>
+            )}
+          </div>
+        </section>
+      )}
+      {s && (
+        <section className="metrics">
+          <div className="featured">
+            <span>Total sales</span>
+            <strong>
+              {amount(s.total_sales_fiat)} <em>{s.currency}</em>
+            </strong>
+            <small>Paid invoices</small>
+          </div>
+          <div>
+            <span>Received</span>
+            <strong>{s.total_received_zec}</strong>
+            <small>ZEC</small>
+          </div>
+          <Link href="/invoices">
+            <span>Invoices</span>
+            <strong>{s.total_invoices}</strong>
+            <small>
+              {s.paid_invoices} paid · {s.pending_invoices} pending
+            </small>
+          </Link>
+          <Link href="/invoices?status=review_required">
+            <span>Needs review</span>
+            <strong>{s.review_required}</strong>
+            <small>Review queue</small>
+          </Link>
+        </section>
+      )}
+      <div className="dash-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Recent invoices</h2>
+            <Link href="/invoices" className="inline">
+              View all
+            </Link>
+          </div>
+          <Feedback state={bills} />
+          {bills.data &&
+            (bills.data.items.length ? (
+              <InvoiceTable
+                items={bills.data.items.slice(0, 5)}
+                refresh={bills.refresh}
+                compact
+              />
+            ) : (
+              <Empty>Invoices will appear here once created.</Empty>
+            ))}
+        </section>
+        {stats.data && (
+          <section className="panel pad stack">
+            <WalletState wallet={w} />
+            {w && w.status !== "disconnected" && (
+              <Link className="btn secondary" href="/settings/wallet">
+                Wallet settings
+              </Link>
+            )}
+          </section>
+        )}
       </div>
-
-      <h2 className="mb-3 mt-9 text-lg font-bold">Recent invoices</h2>
-      {inv.length === 0 ? <Empty title="No invoices yet">Create your first invoice and share the checkout link.</Empty> : (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm2"><table className="w-full">
-          <thead className="border-b border-line"><tr><th className="th">Created</th><th className="th">Amount</th><th className="th">ZEC</th><th className="th">Status</th></tr></thead>
-          <tbody>{inv.map((i) => <tr key={i.id} className="border-b border-line last:border-0 hover:bg-bg">
-            <td className="td"><Link href={`/invoices/${i.id}`}>{fmtDate(i.created_at)}</Link></td>
-            <td className="td">{fmtFiat(i.total_fiat, i.currency)}</td><td className="td">{i.amount_zec}</td><td className="td"><StatusPill status={i.status} /></td></tr>)}</tbody>
-        </table></div>
-      )}
-
-      <h2 className="mb-3 mt-9 text-lg font-bold">Recent payments</h2>
-      {pay.length === 0 ? <Empty title="No payments detected yet" /> : (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm2"><table className="w-full">
-          <thead className="border-b border-line"><tr><th className="th">Detected</th><th className="th">Transaction</th><th className="th">Pool</th><th className="th">Amount</th><th className="th">Invoice</th><th className="th">Conf.</th><th className="th">Status</th></tr></thead>
-          <tbody>{pay.map((p) => <tr key={p.id} className="border-b border-line last:border-0">
-            <td className="td">{fmtDate(p.detected_at)}</td><td className="td mono">{p.transaction_id.slice(0, 14)}…</td><td className="td">{p.pool}</td>
-            <td className="td">{p.amount_zec} ZEC</td><td className="td">{p.invoice_id ? <Link href={`/invoices/${p.invoice_id}`}>open</Link> : <span className="text-muted">unmatched</span>}</td><td className="td">{p.confirmations}</td><td className="td">{p.status}</td></tr>)}</tbody>
-        </table></div>
-      )}
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Recent payments</h2>
+        </div>
+        <Feedback state={payments} />
+        {payments.data &&
+          (payments.data.items.length ? (
+            <div className="records">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Transaction</th>
+                    <th>Amount</th>
+                    <th>Invoice</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.data.items.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <div className="inline">
+                          <code>{shortId(p.transaction_id)}…</code>
+                          <CopyButton
+                            value={p.transaction_id}
+                            label="Copy transaction ID"
+                            small
+                          />
+                        </div>
+                        <small>{fmtDate(p.detected_at)}</small>
+                      </td>
+                      <td>
+                        <b>{p.amount_zec} ZEC</b>
+                        <small>{p.pool}</small>
+                      </td>
+                      <td>
+                        {p.invoice_id ? (
+                          <Link href={"/invoices/" + p.invoice_id}>
+                            #{shortId(p.invoice_id)}
+                          </Link>
+                        ) : (
+                          "Unmatched"
+                        )}
+                      </td>
+                      <td>
+                        <Status status={p.status} />
+                        <small>{p.confirmations} confirmations</small>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>No payments detected yet.</Empty>
+          ))}
+      </section>
     </>
   );
 }

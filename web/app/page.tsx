@@ -1,28 +1,181 @@
 import Link from "next/link";
+import { Eye, KeyRound } from "lucide-react";
 import { Logo } from "@/components/ui";
-
+import { Printer, Rosette, Mint } from "@/components/Print";
+import {
+  Walkthrough,
+  Motion,
+  Developer,
+  SiteMenu,
+} from "@/components/Walkthrough";
+import { RotatingPlusAccordion } from "@/components/Faq";
+import Network from "@/components/Network";
+import { brand } from "@/lib/brand";
+import "@/components/faq.css";
+import "./landing.css";
+const questions = [
+  {
+    question: "Does my customer need an account?",
+    answer:
+      "No. Send the checkout link. Your customer can open it on any device and pay with a compatible Zcash wallet on the same network.",
+  },
+  {
+    question: "Can I price an invoice in tenge?",
+    answer:
+      "Yes. Choose KZT, USD, EUR or RUB when you create an invoice. The customer sees both the original price and the exact ZEC amount to send.",
+  },
+  {
+    question: "What if a customer sends too little?",
+    answer:
+      "Checkout shows how much arrived and the remaining ZEC amount. The customer can send the difference manually without paying the full invoice twice.",
+  },
+  {
+    question: "What can the scanner see?",
+    answer:
+      "A Unified Full Viewing Key exposes account activity beyond individual invoices. The current scanner stores that key unencrypted and can retain it after disconnecting. Use a dedicated test wallet.",
+  },
+  {
+    question: "Can I try this on Testnet?",
+    answer:
+      "Yes. Connect a Testnet viewing key on a Testnet installation, create an invoice and pay it with a separate Testnet wallet. Test coins have no monetary value.",
+  },
+];
 export default function Home() {
   return (
-    <div className="page">
-      <div className="banner" />
-      <header className="mx-auto flex max-w-[1080px] items-center justify-between px-6 py-5">
-        <Logo />
-        <div className="flex gap-2"><Link href="/login" className="btn-ghost">Sign in</Link><Link href="/register" className="btn">Get started</Link></div>
-      </header>
-      <section className="mx-auto max-w-[1080px] px-6 pb-20 pt-14 text-center">
-        <h1 className="mx-auto max-w-3xl text-[clamp(32px,5.4vw,52px)] font-bold leading-[1.08]">
-          Accept <span className="bg-gradient-to-r from-accent via-[#a960ee] to-[#ff5a8a] bg-clip-text text-transparent">shielded Zcash</span> payments. Keep your keys.
-        </h1>
-        <p className="mx-auto mt-5 max-w-xl text-lg">Price in tenge, get paid in ZEC. Every invoice gets its own address, derived from a view-only key — the gateway can see payments but can never move your money.</p>
-        <div className="mt-8 flex justify-center gap-3"><Link href="/register" className="btn">Create merchant account</Link><Link href="/login" className="btn-ghost">Sign in</Link></div>
-        <div className="mx-auto mt-14 grid max-w-4xl gap-4 text-left sm:grid-cols-3">
-          {[["Non-custodial", "Only a Unified Full Viewing Key is connected. Spending keys and seed phrases are never requested."],
-            ["Unique address per invoice", "Payments are matched by the address, so shielded payments need no memo and no guesswork."],
-            ["KZT pricing", "Quote in KZT, USD, EUR or RUB; the ZEC amount is locked at a live rate for the invoice lifetime."]].map(([t, d]) => (
-            <div key={t} className="card-flat"><div className="font-semibold text-ink">{t}</div><p className="mt-1.5 text-sm">{d}</p></div>
-          ))}
+    <main className="landing scene" id="top">
+      <Motion />
+      <section className="opening">
+        <header className="bounds mast">
+          <Logo />
+          <nav>
+            <a href="#how">How it works</a>
+            <a href="#privacy">Privacy</a>
+            <a href="#developers">Developers</a>
+            <a href="#faq">FAQ</a>
+          </nav>
+          <div className="actions">
+            <Link href="/login">Sign in</Link>
+            <Link className="btn light" href="/register">
+              Get started
+            </Link>
+            <SiteMenu />
+          </div>
+        </header>
+        <div className="bounds first">
+          <div className="lead">
+            <Network />
+            <h1>
+              Get paid in
+              <br />
+              <em>Zcash.</em>
+            </h1>
+            <p>
+              Price an invoice in your currency. Send a link and receive
+              shielded ZEC directly in your wallet.
+            </p>
+            <div className="actions">
+              <Link className="btn accent register-cta" href="/register">
+                Create merchant account
+              </Link>
+              <a className="quiet-link" href="#how">
+                How it works
+              </a>
+            </div>
+          </div>
+          <div className="print-art">
+            <Rosette id="orbit" />
+            <Printer />
+            <Mint />
+          </div>
+        </div>
+        <div className="bounds folio">
+          <a href="#privacy">Wallet privacy</a>
+          <span>
+            KZT · USD · EUR · RUB <i /> ZEC
+          </span>
         </div>
       </section>
-    </div>
+      <Walkthrough />
+      <section className="custody" id="privacy">
+        <div className="bounds duo">
+          <div className="vault" aria-hidden="true">
+            <Rosette id="intaglio" />
+            <div className="plate back">
+              <KeyRound />
+              <span>Spending key</span>
+              <b>Stays with you</b>
+            </div>
+            <div className="plate front">
+              <Eye />
+              <span>Viewing key</span>
+              <b>Shared with scanner</b>
+            </div>
+          </div>
+          <div className="chapter">
+            <span className="eyebrow">Wallet privacy</span>
+            <h2>
+              See the payment.
+              <br />
+              <em>Keep the keys.</em>
+            </h2>
+            <p>
+              The scanner uses a viewing key to match transfers to invoices.
+              Only your wallet can authorize spending.
+            </p>
+            <p>
+              A viewing key can reveal other account activity. Use a separate
+              wallet for testing.
+            </p>
+            <a className="inline" href="#key-privacy">
+              Read the privacy notes
+            </a>
+          </div>
+        </div>
+      </section>
+      <Developer />
+      <section className="bounds answers" id="faq">
+        <div>
+          <span className="eyebrow">FAQ</span>
+          <h2>
+            Before you
+            <br />
+            <em>get started.</em>
+          </h2>
+        </div>
+        <RotatingPlusAccordion items={questions} />
+      </section>
+      <section className="last">
+        <Rosette id="finish" />
+        <div className="bounds">
+          <h2>
+            Your first
+            <br />
+            <em>Zcash invoice.</em>
+          </h2>
+          <Link href="/register" className="btn accent register-cta">
+            Create merchant account
+          </Link>
+        </div>
+      </section>
+      <footer>
+        <div className="bounds row">
+          <Logo />
+          <div className="actions">
+            <Link href="/login">Sign in</Link>
+            <a
+              className="inline"
+              href={brand.repo}
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub
+            </a>
+            <a href="#top" className="inline">
+              Back to top
+            </a>
+          </div>
+        </div>
+      </footer>
+    </main>
   );
 }

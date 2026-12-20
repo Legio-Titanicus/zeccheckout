@@ -1,112 +1,307 @@
 "use client";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
-import { fmtFiat, mmss, subZec } from "@/lib/format";
+import {
+  CircleCheck,
+  ShieldCheck,
+  Clock3,
+  Wallet,
+  TriangleAlert,
+  Radio,
+  FlaskConical,
+} from "lucide-react";
+import { api, ApiError } from "@/lib/api";
+import { fmtDate, amount, subZec, mmss } from "@/lib/format";
 import type { PublicInvoice } from "@/lib/types";
-import { Alert, CopyField, Logo, NetBadge, Spinner } from "@/components/ui";
+import { useAction, useLive } from "@/lib/live";
+import {
+  Logo,
+  NetBadge,
+  CopyField,
+  Status,
+  Alert,
+  Feedback,
+} from "@/components/ui";
+import { Order } from "@/components/Order";
 
-const DONE = ["paid", "overpaid"];
-
-export default function Checkout() {
-  const { token } = useParams<{ token: string }>();
-  const [inv, setInv] = useState<PublicInvoice>(); const [err, setErr] = useState(""); const [now, setNow] = useState(Date.now());
-  const [demo, setDemo] = useState(false); const [paying, setPaying] = useState(false); const [payErr, setPayErr] = useState(""); const [txid, setTxid] = useState("");
-
-  const load = useCallback(async () => { try { setInv(await api.checkout(token)); setErr(""); } catch (e) { setErr(e instanceof Error ? e.message : "Failed to load"); } }, [token]);
-  useEffect(() => { void load(); api.publicConfig().then((c) => setDemo(c.demo_pay)).catch(() => {}); }, [load]);
-  // Poll lightweight status every 3 s; the full invoice is reloaded only when the status changes.
-  useEffect(() => {
-    if (!inv || ["expired", "cancelled", ...DONE].includes(inv.status)) return;
-    const t = setInterval(async () => {
-      try {
-        const s = await api.checkoutStatus(token);
-        setInv((cur) => cur ? { ...cur, status: s.status, received_zec: s.received_zec, confirmations: s.confirmations, paid_at: s.paid_at } : cur);
-      } catch { /* transient: keep the last known state */ }
-    }, 3000);
-    return () => clearInterval(t);
-  }, [inv?.status, token]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-
-  if (err && !inv) return <Shell><div className="card text-center"><h1 className="text-xl font-bold">Invoice not found</h1><p className="mt-2">This payment link is invalid or has been removed.</p></div></Shell>;
-  if (!inv) return <Shell><div className="grid place-items-center py-20"><Spinner /></div></Shell>;
-
-  const left = (new Date(inv.expires_at).getTime() - now) / 1000;
-  const remaining = subZec(inv.amount_zec, inv.received_zec);
-  const open = inv.status === "pending" || inv.status === "underpaid";
-  const waiting = inv.status === "detected" || inv.status === "confirming";
-
+function Instructions({ bill: b }: { bill: PublicInvoice }) {
+  const paid = b.status === "paid" || b.status === "overpaid";
+  const waiting = b.status === "detected" || b.status === "confirming";
+  const Icon = paid ? CircleCheck : waiting ? Radio : TriangleAlert;
   return (
-    <Shell net={inv.network}>
-      <div className="card">
-        <div className="text-center">
-          <div className="text-sm font-semibold text-muted">{inv.merchant_name}</div>
-          <div className="mt-1 text-3xl font-bold text-ink">{fmtFiat(inv.total_fiat, inv.currency)}</div>
-          <div className="mt-1 text-lg">≈ <b className="text-ink">{inv.amount_zec} ZEC</b></div>
-        </div>
-
-        {DONE.includes(inv.status) && (
-          <div className="mt-6 text-center">
-            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-3xl text-emerald-700">✓</div>
-            <div className="text-xl font-bold text-ink">Payment received</div>
-            <p className="mt-1">Thank you! {inv.merchant_name} has been paid {inv.received_zec} ZEC.{inv.status === "overpaid" && " You paid slightly more than required; contact the merchant if you need the difference back."}</p>
-          </div>
-        )}
-        {waiting && (
-          <div className="mt-6 text-center"><div className="mx-auto mb-3"><Spinner /></div>
-            <div className="text-lg font-bold text-ink">Payment detected</div>
-            <p className="mt-1">Waiting for confirmation ({inv.confirmations}/{inv.required_confirmations}). You can close this page — the merchant is notified automatically.</p></div>
-        )}
-        {inv.status === "expired" && <div className="mt-6"><Alert kind="warn">This invoice has expired. Please ask {inv.merchant_name} for a new one. If you already paid, the merchant can still see your payment.</Alert></div>}
-        {inv.status === "cancelled" && <div className="mt-6"><Alert kind="warn">This invoice was cancelled by the merchant.</Alert></div>}
-        {inv.status === "review_required" && <div className="mt-6"><Alert kind="warn">Your payment needs a manual check by the merchant. Please contact {inv.merchant_name}.</Alert></div>}
-
-        {open && (
-          <div className="mt-6 space-y-4">
-            {inv.status === "underpaid" && <Alert kind="warn">Received {inv.received_zec} ZEC so far. Please send the remaining <b>{remaining} ZEC</b> to the same address.</Alert>}
-            <div className="mx-auto w-56 rounded-lg border border-line bg-white p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={api.qrUrl(token)} alt="Payment QR code" width={208} height={208} className="block h-auto w-full" />
-            </div>
-            <div className="text-center text-sm">Scan with a Zcash wallet · expires in <b className={left < 60 ? "text-red-700" : "text-ink"}>{mmss(left)}</b></div>
-            <a href={inv.payment_uri} className="btn w-full">Open in wallet</a>
-            <CopyField label="Address" value={inv.receiving_address} />
-            <CopyField label="Amount (ZEC)" value={inv.status === "underpaid" ? remaining : inv.amount_zec} />
-            <p className="hint">This address was created for this invoice only. Do not reuse it for other payments. Sent from a shielded wallet? No memo is needed.</p>
-            {demo && (
-              <div className="border-t border-line pt-4">
-                {payErr && <div className="mb-2"><Alert>{payErr}</Alert></div>}
-                {txid && <div className="mb-2"><Alert kind="ok">Sent on testnet: <span className="mono">{txid.slice(0, 20)}…</span></Alert></div>}
-                <button className="btn-ghost w-full" disabled={paying || !!txid} onClick={async () => {
-                  setPaying(true); setPayErr("");
-                  try { setTxid((await api.demoPay(token)).txid); } catch (e) { setPayErr(e instanceof Error ? e.message : "Payment failed"); }
-                  setPaying(false);
-                }}>{paying && <Spinner />}{paying ? "Sending from the demo wallet…" : "Pay now (testnet demo wallet)"}</button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {inv.items.length > 0 && (
-          <details className="mt-6 border-t border-line pt-4 text-sm"><summary className="cursor-pointer font-semibold text-ink">Order details</summary>
-            <table className="mt-2 w-full"><tbody>{inv.items.map((it, i) => <tr key={i}><td className="py-1">{it.product_name} × {it.quantity}</td><td className="py-1 text-right">{fmtFiat(it.total_price, inv.currency)}</td></tr>)}</tbody></table>
-            {inv.note && <p className="mt-2 text-muted">{inv.note}</p>}
-          </details>
-        )}
-      </div>
-      <p className="mt-4 text-center text-xs text-muted">Non-custodial: funds go directly to the merchant’s wallet. Payments are private by design.</p>
-    </Shell>
-  );
-}
-
-function Shell({ children, net }: { children: React.ReactNode; net?: string }) {
-  return (
-    <div className="page">
-      <div className="banner" />
-      <div className="mx-auto max-w-[480px] px-4 py-8">
-        <div className="mb-5 flex items-center justify-between"><Logo /><NetBadge network={net} /></div>
-        {children}
-      </div>
+    <div className={"outcome " + (paid ? "success" : "")}>
+      <Icon />
+      <h2>
+        {paid
+          ? "Payment received"
+          : waiting
+            ? "Waiting for confirmation"
+            : b.status === "expired"
+              ? "This invoice has expired"
+              : b.status === "cancelled"
+                ? "This invoice was cancelled"
+                : "Merchant review needed"}
+      </h2>
+      <strong>{b.received_zec} ZEC</strong>
+      {paid && b.paid_at && <p>{fmtDate(b.paid_at, true)}</p>}
+      {b.status === "overpaid" && (
+        <p>
+          You sent {subZec(b.received_zec, b.amount_zec)} ZEC extra. Contact the
+          merchant about the difference.
+        </p>
+      )}
+      {waiting ? (
+        <>
+          <progress
+            max={Math.max(1, b.required_confirmations)}
+            value={b.confirmations}
+          />
+          <p>
+            {b.confirmations} of {b.required_confirmations} confirmations.
+            Please don’t send another payment.
+          </p>
+        </>
+      ) : (
+        !paid && (
+          <p>
+            Do not send more funds. If you already paid, check again or contact
+            the merchant.
+          </p>
+        )
+      )}
     </div>
   );
+}
+function Checkout({ token }: { token: string }) {
+  const config = useLive(api.publicConfig);
+  const live = useLive<PublicInvoice>(
+    async (signal, last) =>
+      last
+        ? { ...last, ...(await api.checkoutStatus(token, signal)) }
+        : api.checkout(token, signal),
+    (b) =>
+      b &&
+      ["paid", "expired", "cancelled", "overpaid", "review_required"].includes(
+        b.status,
+      )
+        ? 20000
+        : 4000,
+    token,
+  );
+  const [now, setNow] = useState(0),
+    [qrError, failQR] = useState(false);
+  const [tx, setTx] = useState(""),
+    [uncertain, setUncertain] = useState(false);
+  const task = useAction(),
+    b = live.data;
+  const exp = b?.expires_at,
+    refresh = live.refresh;
+  const payable = b?.status === "pending" || b?.status === "underpaid";
+  useEffect(() => {
+    if (!exp || !payable) return;
+    const end = Date.parse(exp);
+    function tick() {
+      setNow(Date.now());
+      if (Date.now() >= end) {
+        clearInterval(clock);
+        refresh();
+      }
+    }
+    const clock = setInterval(tick, 1000);
+    tick();
+    return () => clearInterval(clock);
+  }, [exp, payable, refresh]);
+  const seconds = exp
+    ? Math.max(
+        0,
+        Math.ceil((Date.parse(exp) - Math.max(now, Date.now())) / 1000),
+      )
+    : 0;
+  const partial = b?.status === "underpaid";
+  const due = b
+    ? partial
+      ? subZec(b.amount_zec, b.received_zec)
+      : b.amount_zec
+    : "0";
+  const sending = Boolean(tx) || task.busy || uncertain;
+  const allowed =
+    payable && seconds > 0 && !sending && !live.error && due !== "0";
+  const demo =
+    config.data?.network === "testnet" &&
+    config.data.demo_pay &&
+    !config.error &&
+    b?.network === "testnet";
+  return (
+    <main className="checkout">
+      <header className="row">
+        <Logo href={null} lightBackground />
+        <NetBadge network={b?.network || config.data?.network} />
+      </header>
+      {!b ? (
+        <section className="panel pad stack">
+          {live.error && <h1>Payment link unavailable</h1>}
+          <Feedback state={live} />
+        </section>
+      ) : (
+        <section className="panel pay-grid">
+          <div className="bill stack">
+            <div className="row">
+              <h1>{b.merchant_name}</h1>
+              <button
+                className="row-link"
+                aria-label="Refresh status"
+                title="Refresh status"
+                onClick={refresh}
+                disabled={live.busy}
+              >
+                Refresh
+              </button>
+            </div>
+            <div>
+              <div className="pay-amount">
+                {amount(b.total_fiat)} <span>{b.currency}</span>
+              </div>
+              <div className="zec">{b.amount_zec} ZEC</div>
+            </div>
+            <div className="actions">
+              <div aria-live="polite">
+                <Status status={b.status} />
+              </div>
+              {payable && seconds > 0 && (
+                <span className="timer">
+                  <Clock3 />
+                  Expires in {mmss(seconds)}
+                </span>
+              )}
+            </div>
+            <details className="order-details">
+              <summary>Order details</summary>
+              <Order bill={b} />
+            </details>
+          </div>
+          <div className="pay-method stack">
+            <Feedback state={live} />
+            {allowed ? (
+              <>
+                {partial ? (
+                  <>
+                    <h2>Pay the remaining amount</h2>
+                    <p>
+                      Received {b.received_zec} ZEC. Send only the remaining{" "}
+                      {due} ZEC manually to the address below.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    {!qrError ? (
+                      <img
+                        className="qr"
+                        width="224"
+                        height="224"
+                        src={api.qrUrl(token)}
+                        alt="Scan with a Zcash wallet to pay"
+                        onError={() => failQR(true)}
+                      />
+                    ) : (
+                      <Alert>
+                        QR unavailable. Open your wallet or copy the details
+                        below.{" "}
+                        <button
+                          className="text-link"
+                          onClick={() => failQR(false)}
+                        >
+                          Reload QR
+                        </button>
+                      </Alert>
+                    )}
+                    {b.payment_uri.startsWith("zcash:") && (
+                      <a className="btn wallet-link" href={b.payment_uri}>
+                        <Wallet />
+                        Open in wallet
+                      </a>
+                    )}
+                  </>
+                )}
+                <div>
+                  <CopyField label="Address" value={b.receiving_address} />
+                  <CopyField
+                    label={partial ? "Remaining ZEC" : "Exact amount (ZEC)"}
+                    value={due}
+                  />
+                </div>
+              </>
+            ) : !payable ? (
+              !live.error && <Instructions bill={b} />
+            ) : sending ? (
+              <div className="stack">
+                <h2>
+                  {tx
+                    ? "Transaction broadcast"
+                    : task.busy
+                      ? "Sending test payment…"
+                      : "Checking transaction status"}
+                </h2>
+                <p>Wait for the network before sending another payment.</p>
+                {tx && <CopyField label="Transaction ID" value={tx} />}
+              </div>
+            ) : (
+              !live.error && (
+                <Alert info>
+                  Payment paused. Checking the invoice with the merchant. If
+                  this continues, contact the merchant.
+                </Alert>
+              )
+            )}
+            {demo && allowed && !partial && (
+              <div className="demo">
+                <button
+                  className="btn secondary"
+                  disabled={task.busy}
+                  onClick={() =>
+                    task.run(
+                      async () => {
+                        const check = await api.checkoutStatus(token);
+                        if (
+                          check.status !== "pending" ||
+                          Date.parse(check.expires_at) <= Date.now()
+                        ) {
+                          refresh();
+                          return;
+                        }
+                        setTx((await api.demoPay(token)).txid);
+                        refresh();
+                      },
+                      (e) => {
+                        setUncertain(
+                          !(e instanceof ApiError) || e.status === 409,
+                        );
+                        refresh();
+                      },
+                    )
+                  }
+                >
+                  <FlaskConical />
+                  Testnet demo payment
+                </button>
+                <small>Uses the server’s test wallet to send test funds.</small>
+              </div>
+            )}
+            <Alert>{task.error}</Alert>
+            {tx && !payable && (
+              <CopyField label="Demo transaction ID" value={tx} />
+            )}
+          </div>
+        </section>
+      )}
+      <footer>
+        <ShieldCheck />
+        Funds go directly to the merchant wallet. This gateway has no spending
+        keys.
+      </footer>
+    </main>
+  );
+}
+export default function Page() {
+  const { token } = useParams<{ token: string }>();
+  return <Checkout key={token} token={token} />;
 }

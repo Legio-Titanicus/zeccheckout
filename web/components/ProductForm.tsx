@@ -1,43 +1,160 @@
 "use client";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
 import { api } from "@/lib/api";
 import type { Product } from "@/lib/types";
-import { Alert, Field, Spinner } from "./ui";
-
-export function ProductForm({ product }: { product?: Product }) {
-  const router = useRouter();
-  const [f, setF] = useState({ name: product?.name ?? "", description: product?.description ?? "", price: product?.price ?? "", currency: product?.currency ?? "KZT", image_url: product?.image_url ?? "", is_active: product?.is_active ?? true });
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy(true);
-    try {
-      const body = { name: f.name, description: f.description, price: f.price, currency: f.currency, image_url: f.image_url || undefined };
-      if (product) await api.updateProduct(product.id, { ...body, image_url: f.image_url, is_active: f.is_active }); else await api.createProduct(body);
-      router.replace("/products");
-    } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); setBusy(false); }
-  }
-  async function deactivate() {
-    if (!product) return; setBusy(true);
-    try { await api.deactivateProduct(product.id); router.replace("/products"); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); setBusy(false); }
-  }
-
+import { validPrice } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { useAction } from "@/lib/live";
+import { Alert, Confirm, Currency, Submit } from "./ui";
+export function Deactivate({
+  product,
+  done,
+}: {
+  product: Product;
+  done: () => void;
+}) {
   return (
-    <form onSubmit={submit} className="card max-w-xl space-y-4">
-      {err && <Alert>{err}</Alert>}
-      <Field label="Name"><input className="input" required maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Cappuccino" /></Field>
-      <Field label="Description"><textarea className="input" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-      <div className="grid grid-cols-[1fr_8rem] gap-3">
-        <Field label="Price" hint="Decimal amount, up to 2 digits after the point."><input className="input" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="25000" /></Field>
-        <Field label="Currency"><select className="input" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{["KZT", "USD", "EUR", "RUB"].map((c) => <option key={c}>{c}</option>)}</select></Field>
-      </div>
-      <Field label="Image URL" hint="Optional, https only."><input className="input" type="url" value={f.image_url} onChange={(e) => setF({ ...f, image_url: e.target.value })} /></Field>
-      {product && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Active (available for new invoices)</label>}
-      <div className="flex flex-wrap gap-2">
-        <button className="btn" disabled={busy}>{busy && <Spinner light />}{product ? "Save changes" : "Create product"}</button>
-        <button type="button" className="btn-ghost" onClick={() => router.back()}>Cancel</button>
-        {product?.is_active && <button type="button" className="btn-danger ml-auto" onClick={deactivate} disabled={busy}>Deactivate</button>}
+    <Confirm
+      label="Deactivate"
+      action={async () => {
+        await api.deactivateProduct(product.id);
+        done();
+      }}
+    >
+      Remove {product.name} from the selection for new invoices?
+    </Confirm>
+  );
+}
+export function ProductForm({ product: p }: { product?: Product }) {
+  const { manage, merchant } = useSession(),
+    router = useRouter(),
+    task = useAction();
+  const [currency, set] = useState(p?.currency || merchant.default_currency);
+  const dirty = useRef(false);
+  useEffect(() => {
+    function leave(e: BeforeUnloadEvent) {
+      if (dirty.current) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    function click(e: MouseEvent) {
+      if (
+        dirty.current &&
+        e.target instanceof Element &&
+        e.target.closest("a[href]") &&
+        !confirm("Discard unsaved product changes?")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener("beforeunload", leave);
+    document.addEventListener("click", click, true);
+    return () => {
+      window.removeEventListener("beforeunload", leave);
+      document.removeEventListener("click", click, true);
+    };
+  }, []);
+  const done = () => {
+    dirty.current = false;
+    router.replace("/products");
+  };
+  function save(data: FormData) {
+    const field = (k: string) => String(data.get(k) || "").trim();
+    const body = {
+      name: field("name"),
+      description: field("description"),
+      currency,
+      price: field("price").replace(",", "."),
+      image_url: field("image_url"),
+    };
+    if (!body.name || !validPrice(body.price)) {
+      task.setError("Enter a name and positive price with up to two decimals.");
+      return;
+    }
+    if (body.image_url && body.image_url !== p?.image_url) {
+      try {
+        const url = new URL(body.image_url);
+        if (url.protocol !== "https:" || url.username || url.password)
+          throw Error();
+      } catch {
+        task.setError("Use an HTTPS image URL without embedded credentials.");
+        return;
+      }
+    }
+    task.run(async () => {
+      if (p)
+        await api.updateProduct(p.id, {
+          ...body,
+          ...(!p.is_active ? { is_active: field("activate") === "on" } : {}),
+        });
+      else await api.createProduct(body);
+      done();
+    });
+  }
+  return (
+    <form
+      className="panel pad form-width stack"
+      onChange={() => (dirty.current = true)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(new FormData(e.currentTarget));
+      }}
+    >
+      <fieldset className="stack" disabled={!manage || task.busy}>
+        <label>
+          Product name
+          <input required name="name" maxLength={255} defaultValue={p?.name} />
+        </label>
+        <div className="fields">
+          <label>
+            Unit price
+            <input
+              required
+              name="price"
+              inputMode="decimal"
+              placeholder="0.00"
+              defaultValue={p?.price}
+            />
+          </label>
+          <Currency value={currency} onChange={set} />
+        </div>
+        <label>
+          Description
+          <textarea
+            name="description"
+            maxLength={4000}
+            defaultValue={p?.description}
+          />
+        </label>
+        <label>
+          Image URL (optional)
+          <input
+            type="url"
+            name="image_url"
+            placeholder="https://…"
+            defaultValue={p?.image_url || ""}
+          />
+        </label>
+        {p && !p.is_active && (
+          <label className="check">
+            <input type="checkbox" name="activate" />
+            Reactivate this product
+          </label>
+        )}
+      </fieldset>
+      <Alert>{task.error}</Alert>
+      <div className="actions">
+        {manage && (
+          <Submit busy={task.busy}>{p ? "Save changes" : "Add product"}</Submit>
+        )}
+        <Link className="btn secondary" href="/products">
+          {manage ? "Cancel" : "Back"}
+        </Link>
+        {manage && p?.is_active && <Deactivate product={p} done={done} />}
       </div>
     </form>
   );

@@ -1,0 +1,483 @@
+.landing {
+  background: #fff;
+}
+.bounds {
+  width: min(1184px, 87%);
+  margin-inline: auto;
+  position: relative;
+}
+.cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: white;
+  background:
+    radial-gradient(ellipse 46% 80% at 78% 58%, #56384c85, transparent 78%),
+    linear-gradient(120deg, #161f2e, #1b2435 55%, #202535);
+}
+.engraving {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  right: -4%;
+  width: 86%;
+  height: 105%;
+  top: 0;
+  color: #cc829a;
+  opacity: 0.7;
+}
+.mast {
+  height: 92px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  border-bottom: 1px solid #ffffff20;
+  font-weight: 500;
+}
+.mast > .logo {
+  justify-self: start;
+}
+.mast nav,
+.mast .actions,
+.landing footer .actions {
+  display: flex;
+  gap: 32px;
+}
+.mast nav {
+  color: #d9deea;
+}
+.mast .actions {
+  justify-self: end;
+  gap: 26px;
+}
+.mast a:not(.btn, .logo):hover,
+.quiet-link:hover {
+  color: var(--accent);
+}
+.preview-net {
+  font-size: 13px;
+  line-height: 20px;
+  height: 20px;
+  font-weight: 550;
+  letter-spacing: 0.025em;
+  color: #efbbca;
+  margin-bottom: 22px;
+}
+.preview-net i,
+.net i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #e592ac20;
+  margin-left: 4px;
+}
+.cover em {
+  color: var(--accent);
+}
+.quiet-link {
+  font-size: 15px;
+  font-weight: 550;
+  gap: 6px;
+  min-height: 44px;
+}
+.art {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  perspective: 1100px;
+}
+.art > .paper {
+  transform: rotate(4deg);
+  animation: print 0.55s ease-out;
+}
+@keyframes print {
+  from {
+    opacity: 0;
+    transform: translateY(16px) rotate(2deg);
+  }
+}
+.paper {
+  position: relative;
+  color: var(--ink);
+  width: min(100%, 365px);
+  background: linear-gradient(116deg, #fff, #faf9f7);
+  border-radius: 18px 18px 0 0;
+  filter: drop-shadow(0 26px 32px #080b1945);
+  font-size: 14px;
+  letter-spacing: -0.012em;
+}
+.paper:after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 1px);
+  height: 10px;
+  left: 0;
+  right: 0;
+  background:
+    linear-gradient(135deg, #fbfaf9 48%, transparent 49%) 0 0/16px 16px,
+    linear-gradient(-135deg, #fbfaf9 48%, transparent 49%) 0 0/16px 16px;
+}
+.paper .paper-top {
+  margin: 0 8%;
+  padding: 24px 0 19px;
+  border-bottom: 1px solid #e4e4e6;
+}
+.paper-top b {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.035em;
+}
+.shop {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: #282e3c;
+  color: white;
+}
+.example {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  padding: 4px 9px;
+  background: #eef0f3;
+  color: #596171;
+  border-radius: 6px;
+  font-weight: 550;
+}
+.paper-body {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 28px 10px 30px;
+}
+.seal {
+  width: 52px;
+  height: 52px;
+  background: #dcf4ea;
+  color: #197950;
+  border-radius: 50%;
+  margin-bottom: 12px;
+}
+.seal.draft {
+  color: var(--wine);
+  background: var(--tint);
+}
+.seal .lucide {
+  width: 27px;
+  height: 27px;
+  stroke-width: 2.65;
+}
+.paper-body > b {
+  font-weight: 550;
+  color: #36634e;
+  font-size: 14px;
+}
+.paper-amount {
+  font: 800 40px/1.2 var(--head);
+  letter-spacing: -0.042em;
+  margin: 15px 0 6px;
+}
+.paper-amount span {
+  font-size: 0.58em;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+.paper-zec {
+  font-weight: 550;
+  color: #616b7b;
+  font-size: 16px;
+}
+.tear {
+  height: 1px;
+  margin-inline: 8%;
+  border-top: 1.5px dashed #c5c8cf;
+}
+.paper {
+  mask:
+    radial-gradient(
+        circle at left calc(100% - 147px),
+        transparent 9px,
+        black 10px
+      )
+      left/51% 100% no-repeat,
+    radial-gradient(
+        circle at right calc(100% - 147px),
+        transparent 9px,
+        black 10px
+      )
+      right/51% 100% no-repeat;
+  mask-size: 51% calc(100% + 10px);
+  mask-position:
+    left top,
+    right top;
+  mask-clip: no-clip;
+}
+.paper-foot {
+  height: 137px;
+  padding: 18px 8%;
+  color: var(--muted);
+  font-size: 13px;
+}
+.paper-foot b {
+  color: var(--ink);
+  gap: 6px;
+}
+.paper-foot .row + .row {
+  margin-top: 10px;
+}
+.currency-z {
+  width: 15px;
+  height: 15px;
+  font-size: 11px;
+  background: var(--ink);
+  color: white;
+  border-radius: 50%;
+}
+.currency-z:before {
+  height: 75%;
+  border-width: 2px 0;
+  width: 1px;
+}
+.bars {
+  height: 25px;
+  margin-top: 21px;
+  background: repeating-linear-gradient(
+    90deg,
+    #343843 0 2px,
+    transparent 2px 4px,
+    #343843 4px 5px,
+    transparent 5px 8px,
+    #343843 8px 12px,
+    transparent 12px 13px,
+    #343843 13px 14px,
+    transparent 14px 17px,
+    #343843 17px 20px,
+    transparent 20px 24px,
+    #343843 24px 25px,
+    transparent 25px 27px,
+    #343843 27px 29px,
+    transparent 29px 30px
+  );
+  opacity: 0.8;
+}
+.landing footer {
+  background: var(--deep);
+  color: white;
+  padding-block: 36px;
+  font-weight: 500;
+}
+.auth {
+  min-height: 100svh;
+  background: white;
+  display: grid;
+  grid-template-columns: 46% 54%;
+}
+.auth .cover {
+  padding: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.auth .engraving {
+  width: 185%;
+  right: -40%;
+}
+.auth-art {
+  display: grid;
+  align-content: center;
+  margin: auto;
+  width: 100%;
+  text-align: center;
+}
+.auth-art .paper {
+  width: 350px;
+  text-align: left;
+}
+.auth-art .art {
+  transform: scale(0.84);
+}
+.auth-art h2 {
+  font-size: 40px;
+  letter-spacing: -0.05em;
+}
+.auth-body {
+  padding: 36px;
+  display: grid;
+  place-items: center;
+}
+.auth-body > .logo {
+  display: none;
+}
+.auth-body form {
+  width: min(100%, 410px);
+}
+.auth-body h1 {
+  margin-bottom: 12px;
+}
+.auth-body p {
+  font-size: 15px;
+}
+.auth-body form > p {
+  text-align: center;
+}
+.auth-body .btn {
+  min-height: 50px;
+}
+.auth-body form > small {
+  margin-top: -12px;
+}
+.password,
+.secret-input {
+  position: relative;
+}
+.password button,
+.secret-input button {
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+}
+.password input,
+.secret-input textarea {
+  padding-right: 48px !important;
+}
+@media (max-width: 1050px) {
+  .bounds {
+    width: 91%;
+  }
+  .art .paper {
+    width: min(92%, 335px);
+  }
+  .mast nav {
+    gap: 18px;
+  }
+  .mast .actions {
+    gap: 16px;
+  }
+  .mast {
+    grid-template-columns: 1fr auto auto;
+    gap: 32px;
+  }
+}
+@media (max-width: 890px) {
+  .mast nav {
+    display: none;
+  }
+  .mast {
+    display: flex;
+    justify-content: space-between;
+    height: 78px;
+  }
+  .art .paper {
+    width: 95%;
+  }
+  .paper-amount {
+    font-size: 34px;
+  }
+  .auth {
+    grid-template-columns: 1fr;
+  }
+  .auth .cover {
+    display: none;
+  }
+  .auth-body > .logo {
+    display: flex;
+    justify-self: start;
+  }
+  .auth-body {
+    grid-template-rows: auto 1fr;
+    gap: 42px;
+  }
+}
+@media (max-width: 740px) {
+  .bounds {
+    width: calc(100% - 40px);
+  }
+  .mast {
+    height: 72px;
+    gap: 6px;
+  }
+  .mast .actions {
+    gap: 12px;
+  }
+  .mast .btn {
+    font-size: 13px;
+    min-height: 40px;
+    padding: 9px 12px;
+  }
+  .preview-net {
+    margin-bottom: 15px;
+  }
+  .art .paper {
+    width: min(88%, 330px);
+  }
+  .art > .paper {
+    transform: rotate(3deg);
+  }
+  .paper-body {
+    padding-block: 20px;
+  }
+  .paper .paper-top {
+    padding-block: 18px 15px;
+  }
+  .paper-top b {
+    font-size: 14px;
+  }
+  .paper-amount {
+    font-size: 32px;
+  }
+  .seal {
+    height: 46px;
+    width: 46px;
+  }
+  .paper-body .paper-zec {
+    font-size: 14px;
+  }
+  .engraving {
+    top: 27%;
+    height: 73%;
+    width: 200%;
+    right: -40%;
+  }
+  .auth-body {
+    padding: 24px;
+  }
+  .landing footer .actions {
+    gap: 18px;
+  }
+  .landing footer .row {
+    gap: 24px;
+  }
+}
+@media (max-width: 480px) {
+  .mast .actions > a:first-child {
+    display: none;
+  }
+  .mast .logo {
+    font-size: 18px;
+  }
+}
+@media (max-width: 365px) {
+  .bounds {
+    width: calc(100% - 32px);
+  }
+
+  .paper-foot {
+    font-size: 12px;
+  }
+  .paper-amount {
+    font-size: 28px;
+  }
+  .art .paper {
+    width: 95%;
+  }
+}
+
+.secret-input input {
+  padding-right: 50px !important;
+}
+.secret-input button {
+  bottom: 50%;
+  transform: translateY(50%);
+}
