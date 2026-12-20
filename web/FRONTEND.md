@@ -41,4 +41,8 @@ English interface. Change the name and logo in lib/brand.ts, favicon in app/icon
 
 ## Landing motion
 
-Headings use upright Manrope throughout. The landing page uses a CSS receipt printer, SVG linework and a sticky product walkthrough. Users can select a step directly. Short screens and reduced-motion preferences get an unpinned walkthrough. The CSS and SVG coin responds to scrolling and mouse movement. Reduced motion, data saver, at most four reported logical cores or at most 4 GB of reported device memory switch to a flat coin and manual steps. The FAQ adapts the Rotating Plus Accordion from the ARCHI UI revision above. The displayed order and JSON bodies are examples only. Previewing the standalone web server without the API leaves the network label blank because /api/v1/public/config is unavailable.
+Headings use upright Manrope throughout. The landing page uses a CSS receipt printer, SVG linework and a sticky product walkthrough. Users can select a step directly. Short screens and reduced-motion preferences get an unpinned walkthrough. The CSS and SVG coin responds to scrolling and mouse movement. Reduced motion, data saver, at most four reported logical cores or at most 4 GB of reported device memory switch to a flat coin and manual steps. The FAQ adapts the Rotating Plus Accordion from the ARCHI UI revision above. The order and interactive desktop preview use illustrative data. The public landing page does not call the merchant API.
+
+## Windows installer
+
+The links download public/downloads/Tally_0.1.0_x64-setup.exe on click. The installer is unsigned. The browser suite verifies the filename and SHA-256 of both downloads without running the executable. Update the filename, release details and test digest when replacing the installer.

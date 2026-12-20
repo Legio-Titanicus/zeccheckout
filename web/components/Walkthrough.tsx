@@ -9,8 +9,7 @@ import {
   ShieldCheck,
   ReceiptText,
 } from "lucide-react";
-import { brand } from "@/lib/brand";
-import { CopyButton } from "./ui";
+import { Logo } from "./ui";
 
 const steps = [
   [
@@ -130,9 +129,8 @@ export function SiteMenu() {
         </button>
         <a href="#how">How it works</a>
         <a href="#privacy">Privacy</a>
-        <a href="#developers">Developers</a>
+        <a href="#app">Desktop app</a>
         <a href="#faq">FAQ</a>
-        <a href="/register">Create merchant account</a>
       </div>
     </div>
   );
@@ -290,70 +288,86 @@ export function Walkthrough() {
   );
 }
 
-const examples = [
-  [
-    "Invoices",
-    "POST /api/v1/invoices",
-    '{"currency":"KZT","external_reference":"AC-2048","items":[{"name":"Flat white","unit_price":"1750.00","quantity":2},{"name":"House blend","unit_price":"9000.00","quantity":1}]}',
-  ],
-  [
-    "Webhooks",
-    "POST /api/v1/integrations/webhooks",
-    '{"url":"https://example.com/payment-events","events":["invoice.paid","invoice.underpaid","invoice.review_required"]}',
-  ],
+const screens = [
+  {
+    name: "Overview",
+    label: "Total sales",
+    value: "23,250 KZT",
+    rows: [
+      ["Paid invoices", "3"],
+      ["Awaiting payment", "1"],
+      ["Needs review", "0"],
+    ],
+  },
+  {
+    name: "Invoices",
+    label: "Latest invoice",
+    value: "#AC-2048",
+    rows: [
+      ["12,500 KZT", "Paid"],
+      ["1,750 KZT", "Pending"],
+      ["9,000 KZT", "Paid"],
+    ],
+  },
+  {
+    name: "Products",
+    label: "Catalog",
+    value: "3 products",
+    rows: [
+      ["Flat white", "1,750 KZT"],
+      ["House blend", "9,000 KZT"],
+      ["Espresso", "1,200 KZT"],
+    ],
+  },
 ];
-export function Developer() {
-  const [active, set] = useState(0);
-  const [, route, sample] = examples[active],
-    body = JSON.stringify(JSON.parse(sample), null, 2);
+export function DesktopPreview() {
+  const [active, setActive] = useState(0);
+  const screen = screens[active];
   return (
-    <section className="developer" id="developers">
+    <section id="app" className="app-tour">
       <div className="bounds duo">
         <div className="chapter">
-          <span className="eyebrow">For developers</span>
+          <span className="eyebrow">Desktop app</span>
           <h2>
-            From your store
+            Behind
             <br />
-            <em>to checkout.</em>
+            <em>the counter.</em>
           </h2>
           <p>
-            {active
-              ? "Choose invoice events in Settings to notify your server. Webhook setup requires an admin session and CSRF token."
-              : "Create invoices from your server with a bearer API key. Keep the same Idempotency-Key when retrying an order."}
+            Save your products and prices in Tally. When someone pays, follow
+            the invoice from the first transfer to confirmation.
           </p>
-          <a
-            href={brand.repo}
-            className="inline"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Explore on GitHub
-          </a>
+          <p>Explore a sample store using the tabs in the preview.</p>
         </div>
-        <div className="terminal">
-          <div className="switcher">
-            {examples.map(([label], i) => (
+        <div className="app-frame">
+          <div className="app-title">
+            <Logo href={null} />
+            <span>Alma Coffee · Example</span>
+          </div>
+          <div className="app-tabs" role="group" aria-label="Preview screen">
+            {screens.map(({ name }, i) => (
               <button
+                key={name}
                 type="button"
-                key={label}
                 aria-pressed={active === i}
-                onClick={() => set(i)}
+                onClick={() => setActive(i)}
               >
-                {label}
+                {name}
               </button>
             ))}
-            <CopyButton small value={body} label="Copy request body" />
           </div>
-          <div className="request">{route}</div>
-          <pre>
-            <code>
-              {body
-                .split(/("[^"]+"(?=:))/g)
-                .map((piece, i) =>
-                  i % 2 ? <span key={i}>{piece}</span> : piece,
-                )}
-            </code>
-          </pre>
+          <div className="app-sample" aria-live="polite" aria-atomic="true">
+            <small>{screen.label}</small>
+            <strong>{screen.value}</strong>
+            <dl>
+              {screen.rows.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </div>
     </section>
