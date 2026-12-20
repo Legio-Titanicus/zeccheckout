@@ -19,18 +19,20 @@ import { currencies, fmtDate, STATUS_LABEL } from "@/lib/format";
 import { useAction } from "@/lib/live";
 import { ShineButton } from "./archi";
 type Children = { children: ReactNode };
-export function Logo({ href = "/" }: { href?: string | null }) {
+export function Logo({
+  href = "/",
+  lightBackground = false,
+}: {
+  href?: string | null;
+  lightBackground?: boolean;
+}) {
   const content = (
-    <>
-      {brand.logoSrc ? (
-        <img src={brand.logoSrc} alt="" width={30} height={30} />
-      ) : (
-        <span aria-hidden className="mark">
-          {brand.name[0]}
-        </span>
-      )}
-      {brand.name}
-    </>
+    <img
+      src={lightBackground ? brand.lightBackgroundLogoSrc : brand.logoSrc}
+      alt={brand.name}
+      width={108}
+      height={49}
+    />
   );
   return href ? (
     <Link className="logo" href={href}>

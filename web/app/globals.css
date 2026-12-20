@@ -248,14 +248,11 @@ button.ai-shine {
 .btn.destructive {
   background: var(--red);
 }
-.logo {
-  gap: 10px;
-  font-size: 22px;
-  letter-spacing: -0.035em;
-  font-weight: 800;
-  white-space: nowrap;
+.logo img {
+  width: 5em;
+  height: auto;
+  display: block;
 }
-.mark,
 .currency-z {
   position: relative;
   display: inline-grid;
@@ -271,7 +268,6 @@ button.ai-shine {
   line-height: 1;
   letter-spacing: 0;
 }
-.mark:before,
 .currency-z:before {
   content: "";
   position: absolute;
@@ -458,15 +454,6 @@ body:has(dialog[open]) {
   .logo {
     font-size: 19px;
     gap: 7px;
-  }
-  .mark {
-    width: 29px;
-    height: 29px;
-    font-size: 20px;
-  }
-  .mark:before {
-    height: 74%;
-    border-width: 4px 0;
   }
   input:not([type="checkbox"]),
   textarea,

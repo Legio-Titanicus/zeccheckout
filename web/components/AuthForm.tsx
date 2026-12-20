@@ -113,7 +113,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         </h2>
       </section>
       <div className="auth-body">
-        <Logo />
+        <Logo lightBackground />
         <form
           className="stack"
           ref={form}

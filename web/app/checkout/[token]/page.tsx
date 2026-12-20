@@ -134,7 +134,7 @@ function Checkout({ token }: { token: string }) {
   return (
     <main className="checkout">
       <header className="row">
-        <Logo href={null} />
+        <Logo href={null} lightBackground />
         <NetBadge network={b?.network || config.data?.network} />
       </header>
       {!b ? (
