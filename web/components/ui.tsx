@@ -49,7 +49,9 @@ export function NetBadge({ network }: { network?: string }) {
         ? "Testnet"
         : network === "mainnet"
           ? "Mainnet"
-          : network}
+          : network === "local"
+            ? "Local"
+            : network}
     </span>
   ) : null;
 }
@@ -74,11 +76,11 @@ export function PageHeader({
     </header>
   );
 }
-export function NewInvoice() {
+export function NewInvoice({ preview = false }: { preview?: boolean }) {
   return (
     <Link className="btn" href="/invoices/create">
       <Plus />
-      New invoice
+      {preview ? "Preview invoice" : "New invoice"}
     </Link>
   );
 }

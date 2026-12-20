@@ -28,10 +28,10 @@ export default function Page() {
         });
       }}
     >
-      <h2>Business profile</h2>
+      <h2>Workspace profile</h2>
       <fieldset className="stack" disabled={!admin || task.busy}>
         <label>
-          Business name
+          Workspace name
           <input required maxLength={255} name="name" defaultValue={m.name} />
         </label>
         <label>

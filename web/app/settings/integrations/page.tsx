@@ -266,6 +266,9 @@ function Integrations() {
     </div>
   );
 }
+import { RequiresServer } from "@/components/LocalHome";
 export default function Page() {
-  return useSession().admin ? <Integrations /> : <Forbidden />;
+  const { admin, network } = useSession();
+  if (network === "local") return <RequiresServer />;
+  return admin ? <Integrations /> : <Forbidden />;
 }

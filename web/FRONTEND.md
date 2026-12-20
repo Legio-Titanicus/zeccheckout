@@ -2,7 +2,15 @@
 
 This directory replaces web/ at Legio-Titanicus/zeccheckout revision 24c2ee33f742c24a2c02e55f73fadb5831e928c7. Keep the existing Go API, scanner and nginx configuration together. The app never falls back to sample API data. The receipt on the landing and authentication screens is an illustration.
 
-## Run
+## Local accounts
+
+Use Node 26. From web/ run npm ci and npm run local. Open http://127.0.0.1:3344/register and use a dedicated local password. The local launcher binds only to 127.0.0.1. PORT can override 3344.
+
+The opt-in development server stores accounts, salted scrypt password hashes, session digests, profiles and products in .local/accounts.sqlite. This directory is ignored by Git and Docker. Keep the database private. Local accounts are separate from deployed accounts. The session cookie lasts seven days or until logout. Registration checks the email format and looks up MX records for the domain via DNS. No verification mail is sent. This check requires internet access and does not establish ownership. Login does not need DNS.
+
+Local mode supports profile changes, catalog management and invoice previews. Live invoices, checkout, wallet access and integrations need the original Go API and scanner. No payment is simulated. The workspace name initially matches the user name and can be edited in Settings → Profile.
+
+## Run with the Go API
 
 Use Node 26. From web/ run npm ci and npm run dev for frontend development. A standalone Next server serves the UI only. To use accounts, wallet and checkout, serve /api/v1 on the same origin via the repository nginx setup. The existing Compose build supplies this path. See the root README for local Testnet setup. Do not use production credentials or mainnet funds for demos.
 
@@ -13,7 +21,7 @@ Run from web/
     npm ci
     npm run build
     npx tsc --noEmit --incremental false
-    node --test tests/format.test.mjs
+    node --test tests/*.test.mjs
 
 The optional browser suite needs Chrome and Playwright. Install Playwright separately for QA with npm install --no-save --package-lock=false playwright. Start the frontend in another terminal. BASE defaults to http://127.0.0.1:3000. Set CAPTURE=1 to save screenshots to the current directory.
 
@@ -32,4 +40,4 @@ English interface. Change the name and logo in lib/brand.ts, favicon in app/icon
 
 ## Landing motion
 
-The landing page uses a CSS receipt printer, SVG linework and a sticky product walkthrough. Users can select a step directly. Short screens and reduced-motion preferences get an unpinned walkthrough. The FAQ adapts the Rotating Plus Accordion from the ARCHI UI revision above. The displayed order and JSON bodies are examples only. Previewing the standalone web server without the API leaves the network label blank because /api/v1/public/config is unavailable.
+Headings use upright Manrope throughout. The landing page uses a CSS receipt printer, SVG linework and a sticky product walkthrough. Users can select a step directly. Short screens and reduced-motion preferences get an unpinned walkthrough. The FAQ adapts the Rotating Plus Accordion from the ARCHI UI revision above. The displayed order and JSON bodies are examples only. Previewing the standalone web server without the API leaves the network label blank because /api/v1/public/config is unavailable.

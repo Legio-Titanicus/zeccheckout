@@ -3,6 +3,9 @@ import { brand } from "@/lib/brand";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/inter";
 import "./globals.css";
+import "./public.css";
+import "./workspace.css";
+import "./interior.css";
 const title = brand.name + " — Accept Zcash payments";
 export const metadata: Metadata = {
   title,
@@ -21,5 +24,3 @@ export default function RootLayout({
     </html>
   );
 }
-import "./public.css";
-import "./workspace.css";

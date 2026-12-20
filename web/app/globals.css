@@ -1,14 +1,14 @@
 @import "tailwindcss";
 :root {
   --ink: #1b2231;
-  --deep: #141c2a;
-  --accent: #eba1b3;
+  --deep: #131b29;
+  --accent: #efadbb;
   --accent-hover: #f6b5c4;
   --wine: #903e57;
   --tint: #faecf0;
-  --canvas: #f5f6f8;
+  --canvas: #f8f6f2;
   --muted: #596476;
-  --line: #dfe3ea;
+  --line: #e4e2df;
   --white: #fff;
   --dark-text: #c1c9d7;
   --red: #a52f48;

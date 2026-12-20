@@ -46,11 +46,18 @@ function List() {
   );
 }
 export default function Page() {
+  const { invoice, network } = useSession();
   return (
     <>
       <PageHeader title="Invoices">
-        {useSession().invoice && <NewInvoice />}
+        {invoice && <NewInvoice preview={network === "local"} />}
       </PageHeader>
+      {network === "local" && (
+        <p>
+          Preview orders using your local catalog. Sending invoices and
+          collecting payments require the Zcash backend.
+        </p>
+      )}
       <Suspense fallback={<div className="skeleton" />}>
         <List />
       </Suspense>

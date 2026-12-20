@@ -20,10 +20,7 @@
   text-wrap: initial;
 }
 .scene :is(h1, h2) em {
-  font:
-    italic 1.075em/1 Georgia,
-    "Times New Roman",
-    serif;
+  font: inherit;
   letter-spacing: -0.045em;
   color: var(--wine);
 }
@@ -95,7 +92,7 @@
   word-spacing: 0.035em;
 }
 .scene .lead h1 em {
-  font-size: 1.23em;
+  font-size: 1em;
   line-height: 1.04;
 }
 .scene .preview-net {

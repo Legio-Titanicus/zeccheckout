@@ -24,7 +24,11 @@ import {
 } from "@/components/ui";
 import { InvoiceTable } from "@/components/Invoices";
 import { WalletState } from "@/components/WalletState";
+import { LocalHome } from "@/components/LocalHome";
 export default function Page() {
+  return useSession().network === "local" ? <LocalHome /> : <Overview />;
+}
+function Overview() {
   const stats = useLive(api.summary, 8000),
     bills = useLive(api.recentInvoices, 8000),
     payments = useLive(api.recentPayments, 8000);

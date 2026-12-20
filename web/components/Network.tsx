@@ -8,7 +8,11 @@ export default function Network() {
       {data && (
         <>
           <i />
-          {data.network === "testnet" ? "Testnet preview" : data.network}
+          {data.network === "testnet"
+            ? "Testnet preview"
+            : data.network === "local"
+              ? "Local preview"
+              : data.network}
         </>
       )}
     </div>

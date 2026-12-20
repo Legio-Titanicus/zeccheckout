@@ -16,11 +16,11 @@ function Tabs() {
             const url = "/settings/" + name.toLowerCase();
             return (
               <Link
-                key={name}
+                key={name === "Business" ? "Profile" : name}
                 href={url}
                 aria-current={path === url ? "page" : undefined}
               >
-                {name}
+                {name === "Business" ? "Profile" : name}
               </Link>
             );
           },

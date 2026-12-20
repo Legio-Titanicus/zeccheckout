@@ -1,0 +1,468 @@
+/* Shared treatment for authentication, workspace and hosted checkout. */
+.access-page {
+  background: var(--canvas);
+}
+.access-page .cover,
+.welcome,
+.shell .metrics .featured {
+  background:
+    radial-gradient(
+      ellipse at 88% 42%,
+      #50364a 0%,
+      #252636 35%,
+      transparent 74%
+    ),
+    var(--deep);
+}
+.access-page .cover {
+  padding: clamp(32px, 4.2vw, 75px);
+  justify-content: space-between;
+  gap: 32px;
+}
+.entry-visual {
+  width: 100%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.entry-visual .rosette,
+.welcome .rosette {
+  position: absolute;
+  color: var(--accent);
+  pointer-events: none;
+  max-width: none;
+  mask-image: radial-gradient(black 28%, #000b 54%, transparent 70%);
+}
+.entry-visual .rosette {
+  width: 140%;
+  opacity: 0.43;
+  z-index: -1;
+}
+.entry-visual .paper {
+  transform: rotate(6deg);
+  width: min(85%, 325px);
+}
+.entry-visual .paper-amount {
+  font-size: 34px;
+}
+.access-page .cover h2 {
+  font-size: clamp(30px, 3.25vw, 58px);
+  font-weight: 600;
+  line-height: 1.11;
+  letter-spacing: -0.032em;
+  position: relative;
+}
+.access-page .auth-body form {
+  gap: 22px;
+  max-width: 422px;
+  width: 100%;
+}
+.access-page .auth-body h1 {
+  font-size: clamp(30px, 3vw, 44px);
+  line-height: 1.12;
+  font-weight: 660;
+  letter-spacing: -0.035em;
+}
+.access-page header {
+  margin-bottom: 12px;
+}
+.local-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--wine);
+  margin-bottom: 20px;
+}
+.access-page input:not([type="checkbox"]) {
+  min-height: 52px;
+  padding-inline: 15px;
+  border-color: #d9d7d3;
+  border-radius: 11px;
+}
+.access-page input[aria-invalid="true"]:not([type="checkbox"]) {
+  border-color: var(--red);
+}
+.access-page .field-error {
+  font-size: 13px;
+  color: var(--red);
+  margin-top: 5px;
+}
+.access-page .password button {
+  bottom: 7px;
+}
+.access-page .auth-body form > small {
+  text-align: center;
+  font-size: 13px;
+  margin: 0 10px;
+  text-wrap: pretty;
+}
+.access-page .auth-body .btn {
+  min-height: 52px;
+  font-size: 15px;
+}
+.access-page .auth-body .btn svg {
+  margin-left: 5px;
+}
+.access-page .ai-shine:after,
+.shell .ai-shine:after {
+  display: none;
+}
+.access-page .text-link {
+  text-decoration: none;
+  margin-left: 2px;
+}
+.access-page .text-link:hover {
+  text-decoration: underline;
+}
+.shell {
+  min-height: 100svh;
+}
+.shell .content {
+  padding-top: 40px;
+}
+.shell .side {
+  padding-top: 36px;
+  gap: 30px;
+}
+.workspace {
+  gap: 12px;
+  background: transparent;
+  padding: 13px 12px;
+  border-color: #ffffff24;
+}
+.workspace:hover {
+  background: #ffffff0d;
+}
+.workspace > svg {
+  color: var(--accent);
+  width: 20px;
+  height: 20px;
+}
+.workspace small {
+  color: #b4bdcd;
+  font-size: 12px;
+}
+.workspace b {
+  display: block;
+  font-size: 14px;
+}
+.side nav a,
+.side .signout {
+  gap: 14px;
+}
+.side nav a[aria-current] {
+  background: #efadbb1a;
+  color: #ffdee6;
+}
+.shell .page-head {
+  padding-bottom: 23px;
+  border-bottom: 1px solid #1b223122;
+}
+.page-head h1 {
+  font-size: clamp(32px, 3.2vw, 46px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.shell .panel,
+.metrics > * {
+  border-radius: 18px;
+  box-shadow: 0 3px 8px #27324403;
+}
+.shell .panel h2 {
+  font-weight: 680;
+  letter-spacing: -0.025em;
+}
+.shell .panel-head {
+  padding-block: 22px;
+}
+.panel-head h2 {
+  font-size: 20px;
+}
+.panel-head .inline {
+  gap: 6px;
+}
+.shell th {
+  font-size: 12px;
+  background: #f9f8f6;
+}
+.shell td,
+.shell th {
+  border-color: var(--line);
+}
+.shell td {
+  font-size: 14px;
+}
+.shell .empty {
+  min-height: 180px;
+  align-content: center;
+}
+.shell .empty svg,
+.panel h2 svg,
+.start-catalog svg {
+  color: var(--wine);
+}
+.shell .steps > * {
+  border-radius: 10px;
+  padding: 16px;
+}
+.shell .steps a,
+.shell .tabs a[aria-current] {
+  color: var(--wine);
+}
+.shell .steps a:hover {
+  background: #f9e0e6;
+}
+.shell .form-width {
+  padding: clamp(22px, 3vw, 40px);
+  max-width: 780px;
+  gap: 26px;
+}
+.shell .form-width input,
+.shell .form-width select,
+.shell .form-width textarea,
+.shell .line input {
+  border-color: #d9d7d4;
+}
+.shell .metrics strong {
+  font-weight: 660;
+}
+.shell .metrics .featured {
+  background: linear-gradient(125deg, var(--deep), #232939 55%, #533849);
+}
+.shell .metrics .featured:before {
+  opacity: 0.35;
+}
+.shell .tabs {
+  margin-top: -5px;
+  gap: 30px;
+}
+.shell .tabs a {
+  padding: 4px 0 14px;
+}
+.shell .tabs a:hover {
+  border-color: var(--accent);
+}
+.shell .tabs a[aria-current] {
+  border-color: var(--wine);
+}
+.welcome {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(28px, 3.2vw, 55px);
+  color: white;
+  border-radius: 20px;
+}
+.welcome .rosette {
+  right: -7%;
+  width: 60%;
+  opacity: 0.65;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: -1;
+}
+.welcome .local-label,
+.welcome .inline {
+  color: var(--accent);
+}
+.welcome .inline {
+  font-weight: 600;
+  min-height: 40px;
+  gap: 6px;
+}
+.welcome .inline:hover {
+  color: white;
+}
+.welcome h2 {
+  font-size: clamp(32px, 3.4vw, 54px);
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  max-width: 64%;
+}
+.welcome p {
+  color: #d5dae3;
+  font-size: 16px;
+  margin: 16px 0 18px;
+  max-width: min(57%, 46ch);
+  text-wrap: pretty;
+}
+.start-catalog {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  align-content: center;
+  border-top: 1px solid var(--line);
+  padding: 40px 20px;
+  gap: 10px;
+}
+.start-catalog svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.45;
+  margin-bottom: 8px;
+}
+.start-catalog h3 {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  font-weight: 640;
+}
+.start-catalog a {
+  padding: 8px;
+}
+.catalog-entry {
+  padding: 20px 24px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.catalog-entry:hover {
+  background: var(--canvas);
+}
+.catalog-entry b {
+  flex: 1;
+}
+.catalog-entry svg {
+  color: var(--wine);
+}
+.catalog-entry span {
+  font-weight: 560;
+}
+.checkout .pay-grid {
+  border-radius: 21px;
+  box-shadow: 0 16px 54px #39272e0c;
+}
+.checkout .bill {
+  background: linear-gradient(135deg, #fffdfa, #f9f4f3);
+  border-right-style: dashed;
+}
+.checkout .pay-amount {
+  font-weight: 660;
+  letter-spacing: -0.044em;
+}
+.checkout .pay-amount span {
+  color: var(--wine);
+}
+.checkout .wallet-link {
+  background: var(--deep);
+}
+.checkout .wallet-link:hover {
+  background: #303a50;
+}
+.checkout .order-details {
+  border-top-style: dashed;
+}
+@media (max-height: 780px) and (min-width: 891px) {
+  .access-page .cover {
+    padding: 32px;
+    gap: 16px;
+  }
+  .entry-visual {
+    height: 370px;
+  }
+  .entry-visual .paper {
+    transform: scale(0.78) rotate(6deg);
+    position: absolute;
+  }
+  .access-page .cover h2 {
+    font-size: 32px;
+  }
+}
+@media (max-width: 1023px) {
+  .shell .content {
+    padding-top: 24px;
+  }
+  .shell .side {
+    padding-top: 0;
+  }
+}
+@media (max-width: 700px) {
+  .access-page .auth-body {
+    padding: 24px;
+    gap: 36px;
+    align-content: start;
+    grid-template-rows: auto auto;
+  }
+  .access-page .auth-body form {
+    gap: 18px;
+  }
+  .access-page .auth-body h1 {
+    font-size: 32px;
+  }
+  .access-page .password button {
+    bottom: 4px;
+  }
+  .access-page .auth-body form > small {
+    margin: 0 4px;
+  }
+  .page-head h1 {
+    font-size: 28px;
+  }
+  .shell .page-head {
+    padding-bottom: 16px;
+  }
+  .shell .panel-head {
+    padding-block: 18px;
+  }
+  .shell .form-width {
+    padding: 18px;
+    gap: 20px;
+  }
+  .welcome {
+    padding: 24px;
+    isolation: isolate;
+  }
+  .welcome h2,
+  .welcome p {
+    max-width: 100%;
+  }
+  .welcome p {
+    font-size: 15px;
+  }
+  .welcome .rosette {
+    opacity: 0.26;
+    width: 110%;
+    right: -55%;
+    top: 26%;
+  }
+  .catalog-entry {
+    padding: 17px;
+    gap: 9px;
+  }
+  .shell .tabs {
+    gap: 20px;
+  }
+  .shell .tabs a {
+    padding-bottom: 10px;
+  }
+  .start-catalog {
+    padding: 25px 16px;
+  }
+}
+@media (max-width: 380px) {
+  .access-page .auth-body {
+    padding: 18px;
+    gap: 30px;
+  }
+  .access-page .auth-body h1 {
+    font-size: 28px;
+  }
+  .shell .page-head h1 {
+    font-size: 24px;
+  }
+  .shell .page-head .btn {
+    padding-inline: 10px;
+  }
+  .welcome {
+    padding: 20px;
+  }
+  .welcome h2 {
+    font-size: 27px;
+  }
+  .shell .tabs {
+    gap: 14px;
+  }
+}

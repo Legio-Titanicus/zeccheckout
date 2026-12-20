@@ -30,10 +30,17 @@ function Side() {
   return (
     <div className="side">
       <Logo href="/dashboard" />
-      <div className="workspace">
+      <Link
+        className="workspace"
+        href="/settings/business"
+        aria-label={"Workspace settings for " + merchant.name}
+      >
         <Store />
-        <b>{merchant.name}</b>
-      </div>
+        <div>
+          <small>Workspace</small>
+          <b>{merchant.name}</b>
+        </div>
+      </Link>
       <nav aria-label="Workspace">
         {nav.map(([href, label, Icon]) => (
           <Link

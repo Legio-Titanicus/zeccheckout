@@ -44,9 +44,10 @@ async function catalog(signal: AbortSignal) {
   return items;
 }
 function Form() {
-  const { merchant, admin } = useSession(),
+  const { merchant, admin, network } = useSession(),
     router = useRouter();
-  const wallet = useLive(api.wallet, 9000),
+  const local = network === "local";
+  const wallet = useLive(api.wallet, local ? 0 : 9000),
     products = useLive(catalog),
     task = useAction();
   const [currency, setCurrency] = useState(merchant.default_currency),
@@ -104,19 +105,30 @@ function Form() {
   }
   return (
     <>
-      <PageHeader title="New invoice" back="/invoices" />
+      <PageHeader
+        title={local ? "Preview invoice" : "New invoice"}
+        back="/invoices"
+      />
       <Feedback state={wallet} />
-      {wallet.data && !ready && (
-        <Alert info>
-          {wallet.data.wallet?.status === "syncing"
-            ? "Wallet is still syncing. Check again shortly."
-            : admin
-              ? "Connect a synced wallet to create invoices."
-              : "Ask an admin to connect a synced wallet."}{" "}
-          <Link className="text-link" href="/settings/wallet">
-            Wallet settings
-          </Link>
-        </Alert>
+      {local ? (
+        <p>
+          Try your catalog and check totals here. Creating a payment link
+          requires the Zcash backend.
+        </p>
+      ) : (
+        wallet.data &&
+        !ready && (
+          <Alert info>
+            {wallet.data.wallet?.status === "syncing"
+              ? "Wallet is still syncing. Check again shortly."
+              : admin
+                ? "Connect a synced wallet to create invoices."
+                : "Ask an admin to connect a synced wallet."}{" "}
+            <Link className="text-link" href="/settings/wallet">
+              Wallet settings
+            </Link>
+          </Alert>
+        )
       )}
       <form
         className="split"
@@ -261,15 +273,23 @@ function Form() {
             <small>Estimated total</small>
             <div className="amount">{fmtFiat(decimal(total), currency)}</div>
           </div>
-          <p>The ZEC amount and rate are set when the invoice is created.</p>
+          {!local && (
+            <p>The ZEC amount and rate are set when the invoice is created.</p>
+          )}
           <Alert>
             {outdated
               ? "A product changed. Remove it or select the latest price."
               : task.error}
           </Alert>
-          <Submit busy={task.busy} disabled={created || !ready || outdated}>
-            Create invoice
-          </Submit>
+          {local ? (
+            <Link href="/products" className="btn secondary">
+              Back to catalog
+            </Link>
+          ) : (
+            <Submit busy={task.busy} disabled={created || !ready || outdated}>
+              Create invoice
+            </Submit>
+          )}
         </section>
       </form>
       {next && (

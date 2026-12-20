@@ -13,7 +13,15 @@ import {
   Submit,
 } from "@/components/ui";
 import { WalletState } from "@/components/WalletState";
+import { RequiresServer } from "@/components/LocalHome";
 export default function Page() {
+  return useSession().network === "local" ? (
+    <RequiresServer wallet />
+  ) : (
+    <WalletPage />
+  );
+}
+function WalletPage() {
   const { admin, invoice, network } = useSession(),
     state = useLive(api.wallet, 8000),
     task = useAction();
