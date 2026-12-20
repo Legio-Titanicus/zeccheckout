@@ -1,18 +1,26 @@
-import Link from "next/link";
 import { Eye, KeyRound } from "lucide-react";
 import { Logo } from "@/components/ui";
 import { Printer, Rosette, Mint } from "@/components/Print";
 import {
   Walkthrough,
   Motion,
-  Developer,
+  DesktopPreview,
   SiteMenu,
 } from "@/components/Walkthrough";
 import { RotatingPlusAccordion } from "@/components/Faq";
-import Network from "@/components/Network";
+
 import { brand } from "@/lib/brand";
 import "@/components/faq.css";
 import "./landing.css";
+const title = "Tally for Windows — Accept Zcash payments";
+const description =
+  "Create invoices and track Zcash payments from your Windows desktop. Share a checkout link with customers on any device.";
+export const metadata = {
+  title,
+  description,
+  openGraph: { title, description },
+};
+const installer = "Tally_0.1.0_x64-setup.exe";
 const questions = [
   {
     question: "Does my customer need an account?",
@@ -35,48 +43,82 @@ const questions = [
       "A Unified Full Viewing Key exposes account activity beyond individual invoices. The current scanner stores that key unencrypted and can retain it after disconnecting. Use a dedicated test wallet.",
   },
   {
-    question: "Can I try this on Testnet?",
+    question: "How do I get Tally for Windows?",
     answer:
-      "Yes. Connect a Testnet viewing key on a Testnet installation, create an invoice and pay it with a separate Testnet wallet. Test coins have no monetary value.",
+      "Choose Download for Windows to save the 64-bit installer. This release is unsigned. Your customers can open a payment link in their browser without installing Tally.",
   },
 ];
+function Download() {
+  const label = (
+    <>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 18 18"
+        width="16"
+        height="16"
+        fill="currentColor"
+      >
+        <path d="M0 0h8.4v8.4H0zM9.6 0H18v8.4H9.6zM0 9.6h8.4V18H0zM9.6 9.6H18V18H9.6z" />
+      </svg>
+      Download for Windows
+    </>
+  );
+  return (
+    <div className="download-block">
+      <a
+        className="btn accent download-cta"
+        href={"/downloads/" + installer}
+        download={installer}
+      >
+        {label}
+      </a>
+      <span>v0.1.0 · x64 · 4.2 MB</span>
+    </div>
+  );
+}
 export default function Home() {
   return (
     <main className="landing scene" id="top">
       <Motion />
+      <div className="tally-intro" aria-hidden="true">
+        <div className="intro-seal">
+          <Rosette id="intro-orbit" />
+          <img src="/tally-mark.svg" width="72" height="72" alt="" />
+        </div>
+        <div className="intro-name">
+          <img src={brand.logoSrc} alt="" width="200" height="88" />
+        </div>
+      </div>
       <section className="opening">
         <header className="bounds mast">
           <Logo />
           <nav>
             <a href="#how">How it works</a>
             <a href="#privacy">Privacy</a>
-            <a href="#developers">Developers</a>
+            <a href="#app">Desktop app</a>
             <a href="#faq">FAQ</a>
           </nav>
           <div className="actions">
-            <Link href="/login">Sign in</Link>
-            <Link className="btn light" href="/register">
-              Get started
-            </Link>
+            <a className="btn light" href="#app">
+              Preview app
+            </a>
             <SiteMenu />
           </div>
         </header>
         <div className="bounds first">
           <div className="lead">
-            <Network />
+            <div className="platform-label">Tally for Windows</div>
             <h1>
               Get paid in
               <br />
               <em>Zcash.</em>
             </h1>
             <p>
-              Price an invoice in your currency. Send a link and receive
-              shielded ZEC directly in your wallet.
+              Create an invoice on your desktop. Send a link to your customer
+              and receive ZEC directly in your wallet.
             </p>
             <div className="actions">
-              <Link className="btn accent register-cta" href="/register">
-                Create merchant account
-              </Link>
+              <Download />
               <a className="quiet-link" href="#how">
                 How it works
               </a>
@@ -132,7 +174,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-      <Developer />
+      <DesktopPreview />
       <section className="bounds answers" id="faq">
         <div>
           <span className="eyebrow">FAQ</span>
@@ -148,20 +190,18 @@ export default function Home() {
         <Rosette id="finish" />
         <div className="bounds">
           <h2>
-            Your first
+            Tally for
             <br />
-            <em>Zcash invoice.</em>
+            <em>Windows.</em>
           </h2>
-          <Link href="/register" className="btn accent register-cta">
-            Create merchant account
-          </Link>
+          <Download />
         </div>
       </section>
       <footer>
         <div className="bounds row">
           <Logo />
           <div className="actions">
-            <Link href="/login">Sign in</Link>
+            <a href="#app">Desktop app</a>
             <a
               className="inline"
               href={brand.repo}

@@ -248,10 +248,37 @@ button.ai-shine {
 .btn.destructive {
   background: var(--red);
 }
-.logo img {
+.logo {
+  position: relative;
+  font-size: 22px;
   width: 5em;
-  height: auto;
+  flex: none;
+}
+.logo img {
   display: block;
+  width: 100%;
+  height: auto;
+  clip-path: inset(0 0 0 25%);
+}
+.logo::before {
+  content: "";
+  position: absolute;
+  width: 25.04%;
+  aspect-ratio: 1;
+  left: 9.82%;
+  top: 42.97%;
+  background: url("/tally-mark.svg") center / contain no-repeat;
+  transform: translate(-50%, -50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .logo::before {
+    animation: tally-turn 18s linear infinite;
+  }
+}
+@keyframes tally-turn {
+  to {
+    transform: translate(-50%, -50%) rotate(1turn);
+  }
 }
 .currency-z {
   position: relative;

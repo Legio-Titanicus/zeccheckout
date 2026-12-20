@@ -162,21 +162,41 @@ async function handle(r) {
     async function scan(path, widths) {
       await go(path);
       assert.equal(
-        await page.locator('[class*="lucide-arrow"], [class*="lucide-chevron"], .ai-slide-icon').count(),
+        await page
+          .locator(
+            '[class*="lucide-arrow"], [class*="lucide-chevron"], .ai-slide-icon',
+          )
+          .count(),
         0,
         path,
       );
       if (path === "/") {
-        const buttons = page.getByRole("link", { name: "Create merchant account", exact: true });
-        assert.equal(await buttons.count(), 2);
-        for (const button of await buttons.all()) {
-          assert.equal(await button.getAttribute("href"), "/register");
-          await button.focus();
+        assert.equal(
+          await page.locator('a[href="/register"],a[href="/login"]').count(),
+          0,
+        );
+        assert.equal(await page.locator(".download-cta").count(), 2);
+        for (const button of await page.locator(".download-cta").all()) {
+          const [download] = await Promise.all([
+            page.waitForEvent("download"),
+            button.click(),
+          ]);
           assert.equal(
-            await button.evaluate((el) => getComputedStyle(el, "::before").transitionDuration),
-            "0s",
+            download.suggestedFilename(),
+            "Tally_0.1.0_x64-setup.exe",
+          );
+          const file = require("node:fs").readFileSync(await download.path());
+          assert.equal(
+            require("node:crypto")
+              .createHash("sha256")
+              .update(file)
+              .digest("hex"),
+            "910bb2b03555b01bed5e4e2805ab271b296cfb25a046ef31b11c83364bef8c12",
           );
         }
+        assert(await page.locator(".tally-intro").isHidden());
+        await page.locator(".app-tabs button").last().click();
+        await page.locator(".app-sample").getByText("Espresso").waitFor();
         await page.evaluate(() => window.scrollTo(0, 0));
       }
       for (const width of widths) {
@@ -248,7 +268,9 @@ async function handle(r) {
       assert(
         await page.getByRole("button", { name: "Print draft" }).isEnabled(),
       );
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await page.evaluate(() =>
+        window.scrollTo({ top: 0, behavior: "instant" }),
+      );
       for (const width of sizes) {
         await page.setViewportSize({ width, height: width > 700 ? 900 : 844 });
         assert.equal(
